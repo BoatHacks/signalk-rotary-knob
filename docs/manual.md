@@ -352,6 +352,7 @@ needs one USB install of a release before it takes release updates.
 | Stuck on `SIGNALK` | Wi-Fi works but no SignalK server was found. Set the server address on the settings page, or check that the server advertises itself on the network |
 | `PAIRING` for a long time | The request has not been approved yet in the SignalK admin UI |
 | `NO SERVER` | The server refused or cannot be reached. The knob keeps retrying |
+| No server, but you want the settings or demo mode | Double press on the start, `SIGNALK`, `PAIRING`, `JOIN WI-FI` or `NO SERVER` screen: the mode ring opens and `SETUP` can be chosen. The status screen comes back after a minute without input |
 | A short `LINK LOST` a few seconds after every start | The setting *Fall back to the SignalK clock* (time section of the settings page) is on. Switch it off, the knob does not need it |
 | `CONTROL IS OFF` when you engage or drop | *Allow control* is off, see section 6 |
 | The screen is dim | Idle dim, any input wakes it. `DIM AFTER` sets the time or `NEVER` |

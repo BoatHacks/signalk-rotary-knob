@@ -145,6 +145,10 @@ static uint8_t dimmer_wake_group = 0;
 static uint32_t dimmer_wake_deadline_ms = 0;
 
 static uint32_t last_input_ms = 0;
+// A double press on a startup or no-server screen opens the mode ring anyway (SETUP, demo mode). Until the knob is online,
+// or a minute without input, the mode screens show instead of the system screen.
+static bool sys_escape = false;
+#define SYS_ESCAPE_IDLE_MS 60000
 static uint8_t current_backlight_pct = 100;
 static bool reset_holding = false;
 static uint32_t reset_hold_start_ms = 0;
@@ -3450,6 +3454,16 @@ static void dispatch_semantic(marine_semantic_input_t ev, int32_t val) {
     }
 
     if (snap.system_screen != MARINE_SCREEN_OPERATIONAL) {
+        // No server, still starting, pairing or Wi-Fi setup: a double press opens the mode ring anyway, so SETUP and demo mode
+        // stay reachable. The mode screens show the link overlay as usual. Never on the reset screen.
+        if (ev == MARINE_INPUT_DOUBLE_PRESS && snap.system_screen != MARINE_SCREEN_RESET_SETUP) {
+            sys_escape = true;
+            snap.system_screen = MARINE_SCREEN_OPERATIONAL;
+            lv_screen_load(scr_modes[active_mode]);
+            update_stale_overlay();
+            if (mode_registry[active_mode].refresh) mode_registry[active_mode].refresh();
+            open_mode_ring();
+        }
         return;
     }
 
@@ -3987,6 +4001,11 @@ void marine_ui_apply_snapshot(const marine_ui_snapshot_t *snapshot) {
     uint32_t prev_now_ms = snap.now_ms;
     snap = *snapshot;
     if (snap.now_ms < prev_now_ms) snap.now_ms = prev_now_ms;   // keep the tick clock monotonic
+    if (snap.system_screen == MARINE_SCREEN_OPERATIONAL || snap.system_screen == MARINE_SCREEN_RESET_SETUP) {
+        sys_escape = false;   // online (or demo), or the reset hold: the escape is over
+    } else if (sys_escape) {
+        snap.system_screen = MARINE_SCREEN_OPERATIONAL;   // the user left the system screen with a double press
+    }
 
     if (snap.demo) {
         lv_obj_set_style_text_color(ovl_demo_tag, snap.night_palette ? COL_NIGHT_RED : COL_PURPLE, 0);
@@ -4126,7 +4145,7 @@ void marine_ui_apply_snapshot(const marine_ui_snapshot_t *snapshot) {
             anc_set_line(sys_lbl_bottom, "RETRYING", c_muted());
             lv_label_set_text(sys_lbl_title, "NO SERVER");
             lv_label_set_text(sys_lbl_line1, "WI-FI OK");
-            lv_label_set_text(sys_lbl_line2, "");
+            lv_label_set_text(sys_lbl_line2, "DOUBLE PRESS: MODES");
         } else if (snap.system_screen == MARINE_SCREEN_RESET_SETUP) {
             sys_set_state("RESET", c_red());
             anc_set_line(sys_lbl_bottom, "RELEASE TO CANCEL", c_muted());
@@ -4233,6 +4252,9 @@ void marine_ui_tick(uint32_t now_ms) {
             snprintf(sb, sizeof(sb), "%lu s", (unsigned long)((rem + 999) / 1000));
             lv_label_set_text(ap_confirm_lbl_sec, sb);
         }
+    }
+    if (sys_escape && !mode_ring_open && now_ms - last_input_ms >= SYS_ESCAPE_IDLE_MS) {
+        sys_escape = false;   // back to the system screen with the next snapshot
     }
     if (mode_ring_open && (now_ms - ring_opened_ms >= 5000)) {
         close_mode_ring(false);

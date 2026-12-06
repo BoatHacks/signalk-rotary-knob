@@ -412,11 +412,16 @@ screens.
 | Wi-Fi setup portal | `JOIN WI-FI`, the setup network name in a pill (an example, the real name comes from espOS), `THEN OPEN THE SETUP PAGE`, `SETUP ONLY` at the bottom. Wi-Fi only, no pairing code |
 | Connecting | Three steps with drawn status marks: Wi-Fi, server, link (done = green disc with a check, current = cyan ring, pending = grey ring) |
 | Waiting for approval | Large straight text in the middle of the screen (28 px, three lines): `PAIRING`, `WAITING FOR`, `APPROVAL`. No status lines. Under it, small: `APPROVE IN SIGNALK ADMIN UI` and the device name the request shows there. First connect only |
-| Cannot connect | `NO SERVER`, `WI-FI OK`, retrying, controls off. This is the state before the first link, not the stale overlay |
+| Cannot connect | `NO SERVER`, `WI-FI OK`, `DOUBLE PRESS: MODES`, retrying, controls off. This is the state before the first link, not the stale overlay |
 | Reset setup | Red progress arc that fills over the full 5 s hold, release to cancel, `CLEARS WI-FI AND PAIRING`. The hold is made at power-up (proposed) |
 
 Before the link is up the knob shows these instead of a mode screen. A night palette variant uses the same layout in the red
 palette.
+
+A double press on any of them except the reset screen opens the mode ring anyway (2026-12-06, owner): without a server the
+knob must still reach SETUP, for example to switch demo mode on. The mode screens then show the link overlay as usual. The
+system screen comes back after a minute without input, and the escape ends once the knob is online (or in demo mode). Only
+`NO SERVER` says so on screen; the splash has no room for the hint.
 
 ## 5. Alarm behaviour
 
