@@ -4,6 +4,8 @@ Firmware that turns the [Elecrow CrowPanel 1.28" rotary display](https://www.ele
 touch screen in a rotary knob) into a helm control for a boat running a [SignalK](https://signalk.org) server. Built on
 [espOS](https://github.com/signalk-espOS/espOS).
 
+<p align="center"><img src="docs/img/photo-knob-demo.jpg" width="420" alt="The knob in demo mode, on the autopilot screen"></p>
+
 Turn to choose a mode on the ring, press to open it:
 
 - **Autopilot**: heading, wind angle or route, engage and standby with a confirm turn, target changes in the pilot's own
