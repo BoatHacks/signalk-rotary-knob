@@ -83,7 +83,8 @@ level so heading and alarm state stay visible. The dim level also follows the bo
 ## 5. Sources / Inputs
 
 - Physical: dial (quadrature), push (short, long, double), capacitive touch (swipe to change mode, optional).
-- Network: SignalK stream subscriptions and REST calls to the server over Wi-Fi.
+- Network: SignalK stream subscriptions and REST calls to the server over Wi-Fi. Optional: Home Assistant's WebSocket API
+  for the HOME mode (#19).
 - Day/night: night/day mode or `environment.sun` from SignalK, subscribed directly **(verify paths)**.
 - USB: host enumerates the knob. Wired power from the same cable.
 
@@ -300,6 +301,11 @@ Everything else is ephemeral.
   confirm turn. Engage always sends `PUT state auto`, never `POST engage`, because the provider's engage resumes the last
   state. Wind target changes wait for an upstream fix to `signalk-autopilot`, until then wind mode is display only.
 - **The manual is `docs/manual.md`** (decided 2026-11-23, #2), linked from the README and the settings page.
+- **HOME mode talks to Home Assistant directly** (decided 2026-12-18, #19). The knob opens Home Assistant's WebSocket API
+  with a long-lived access token, subscribes to up to eight entities and calls services. MQTT was rejected (it would need a
+  broker and the knob would have to read the whole registry) and so was a SignalK bridge (one more plugin to keep). HOME is
+  not behind allow control: it does not touch the boat, and the token's rights in Home Assistant limit it. It works without a
+  SignalK server. Off by default.
 
 ## 13. Open Questions
 

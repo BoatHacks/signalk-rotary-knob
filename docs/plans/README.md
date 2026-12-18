@@ -17,6 +17,7 @@ Name files `issue-<n>-<short-name>.md` for a GitHub issue, `<short-name>.md` oth
 | [issue-8-motor-mode.md](issue-8-motor-mode.md) | #8 | Built, most of it checked in demo mode. The motor side (plugin and path) is not decided, so the knob is built against configurable defaults and the demo |
 | [issue-10-auto-demo.md](issue-10-auto-demo.md) | #10 | Built. Left: the internal RAM dip, the fonts of zone and channel names, the bench checks, a video |
 | [issue-16-gauge-mode.md](issue-16-gauge-mode.md) | #16 | Built 2026-11-27. Left: the hardware checks |
+| [issue-19-home-assistant.md](issue-19-home-assistant.md) | #19 | Built 2026-12-18. Left: host tests and shots on the Pi, checks against a real Home Assistant |
 | [issue-2-user-manual.md](issue-2-user-manual.md) | #2 | Follows the behaviour, so it finishes last |
 | [release.md](release.md) | #13 | v0.1.0 and v0.1.1 are out. Left: the rest of the release and OTA checks, the espOS registry, v1.0.0 |
 

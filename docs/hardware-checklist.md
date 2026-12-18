@@ -176,6 +176,21 @@ First in demo mode (a simulated motor), then against a test plugin, then with th
 | Night palette | open | | | renderer only |
 | Demo mode: the four simulated pages | open | | | |
 
+## Home Assistant (#19)
+
+| Item | Status | Date | Commit | Notes |
+|---|---|---|---|---|
+| HOME on the ring after GAUGE; nine slots fit without overlap (every mode on, a USB host); the MODES page shows eight pills | open | | | |
+| Connects to a real Home Assistant (http and https), pages fill in with names and states | open | | | |
+| A wrong token: `TOKEN REFUSED`, no retry storm (5 min) | open | | | |
+| A light: turn sets the brightness after the pause, press toggles, the arc and LEDs in its colour | open | | | |
+| A cover, a climate entity, a media player, a scene, a lock with its confirm turn | open | | | |
+| An entity made unavailable: `UNAVAILABLE`, nothing sent | open | | | |
+| Home Assistant restarted, Wi-Fi lost: `NO LINK`, reconnects on its own | open | | | |
+| No SignalK server: HOME still works once Wi-Fi is up | open | | | |
+| Lowest internal RAM with the link up, after an hour | open | | | |
+| Demo mode: the eight simulated pages | open | | | |
+
 ## Lights
 
 | Item | Status | Date | Commit | Notes |

@@ -35,12 +35,12 @@ switcher, scaled to the number of visible modes (and the position text, for exam
 
 The HID mode is listed only while a USB host has enumerated the knob (section 3.4). Without a host it is hidden from the ring.
 
-The order, clockwise (owner, 2026-11-24): MOTOR, AUTO, ANCHOR, LIGHTS, MUSIC, GAUGE (#16, 2026-11-27), USB, SETUP, with AUTO at
+The order, clockwise (owner, 2026-11-24): MOTOR, AUTO, ANCHOR, LIGHTS, MUSIC, GAUGE (#16, 2026-11-27), HOME (#19, 2026-12-18), USB, SETUP, with AUTO at
 12 o'clock and MOTOR just left of it. A mode switched off (MODES page, section 3.5) is left out and the others keep their order; with AUTO off, the next
 visible mode after it takes 12 o'clock. MOTOR is off by default (section 3.7). The last slot is **Settings** (gear icon, label `SETUP` because `SETTINGS` does not fit the slot, section 3.5), hidden
 while an alarm is active. Agreed 2026-11-23 from a mockup: the visible slots are spaced evenly at r 86
-(up to eight with a USB host; the slots are 58 by 46 px so that eight fit). The centre shows the mode you are in. The icons are the font knob_icon_28: the propeller of the splash picture, ship's
-wheel, anchor, light bulb, music notes, gauge (#16), USB and gear (owner, 2026-11-25).
+(the slots are 58 by 46 px so that eight fit; with nine, every mode on and a USB host, they shrink to 50 by 44 at r 88). The centre shows the mode you are in. The icons are the font knob_icon_28: the propeller of the splash picture, ship's
+wheel, anchor, light bulb, music notes, gauge (#16), house (#19), USB and gear (owner, 2026-11-25).
 
 ## 3. Modes
 
@@ -190,11 +190,11 @@ Look:
   usual and comes back to the sub-list, a double press goes back to the main list on `MOTOR LIMITS`. Opening the settings
   always starts in the main list. `THROTTLE STEPS` and `MOTOR LIMITS` are only in the list while the MOTOR mode is on
   (owner, 2026-11-24).
-- **MODES page** (built 2026-11-24, owner's request): seven pills in rows of two, three and two (since #16), `AUTO`, `LIGHTS`,
-  `ANCHOR`, `MUSIC`, `MOTOR`, `USB`, `GAUGE`. A filled pill (primary colour, dark text) is a mode on the ring, an outlined one is off. Turn moves
+- **MODES page** (built 2026-11-24, owner's request): eight pills in four rows of two (since #19), `AUTO`, `LIGHTS`,
+  `ANCHOR`, `MUSIC`, `MOTOR`, `USB`, `GAUGE`, `HOME`. A filled pill (primary colour, dark text) is a mode on the ring, an outlined one is off. Turn moves
   the focus (a thicker border), a press switches the focused mode, a double press goes back to the list. The last mode that
   is on stays on: the bottom line says `ONE MODE STAYS ON` for 2 s. Settings is always on the ring. The list shows
-  `6 OF 7 ON`. Stored as `knob.ap_mode`, `lights_mode`, `anchor_mode`, `music_mode`, `motor_mode`, `usb_mode` and `gauge_mode` (also on the
+  `6 OF 8 ON`. Stored as `knob.ap_mode`, `lights_mode`, `anchor_mode`, `music_mode`, `motor_mode`, `usb_mode`, `gauge_mode` and `home_mode` (also on the
   web settings page). A mode switched off while it is on screen hands over to the first one that is on, and so does a boot
   into it. USB still needs a USB host on the cable to show.
 - **Confirm turn** (allow control, off to on): cyan countdown arc, `Autopilot and anchor`, `TURN RIGHT`, `to allow`,
@@ -315,6 +315,33 @@ arc's two ends, the page dots below them. Stale or missing: `---`, `NO DATA`, no
 - LEDs (section 7): where the value is on the arc, on the four rim LEDs, blue while normal, amber in a warning zone, red in
   an alarm zone. Dark at night.
 - Demo mode: four simulated pages with zones.
+
+### 3.9 Home (Home Assistant)
+
+Built 2026-12-18 (#19, docs/plans/issue-19-home-assistant.md), the owner's choice of a direct link to Home Assistant's
+WebSocket API. Off by default. Not verified on the hardware yet.
+
+| Input | Action |
+|---|---|
+| Turn | Adjust the page's value (sent after a 400 ms pause), or the next page on a page without a value or after a long press |
+| Single press | The page's action: toggle, play or pause, run the scene. A lock asks for a confirm turn first |
+| Long press | On a page with a value: the turn changes the page (`TURN: PAGES`, amber page dots), again or 5 s without input to go back |
+| Double press | Mode ring |
+
+One Home Assistant entity per page, up to eight (`knob.ha_entities`). Look: the gauge's arc (section 3.8). A page with a value
+(light brightness, fan speed, cover position, target temperature, volume, a number) fills the arc to it with a white dot, in
+the light's own colour when it has one, else the primary colour. A switch, scene or lock lights the whole arc dimly while it is
+on. Above the number the name (Home Assistant's friendly name, or `knob.ha_names`), under it the unit, then a line: the
+current temperature and what the heater does, the track, `UNLOCKED`, and so on. A value turned but not shown yet is amber, a
+call Home Assistant refused shows `FAILED` in red for 3 s.
+
+- Not behind allow control: Home Assistant's own permissions apply to the token.
+- Needs Home Assistant, not SignalK. With HOME on screen and the link set up, the mode shows as soon as Wi-Fi is up. The link
+  overlay is Home Assistant's own: `NO LINK` or `TOKEN REFUSED` with `HOME ASSISTANT` under it. An entity that is
+  unavailable shows `UNAVAILABLE` on its page. Not set up: `NOT SET UP` on the screen itself.
+- The ring's centre while HOME is active: the name, the value with its unit, `PAGE 2/8`.
+- LEDs (section 7): the value on the four rim LEDs in the page's colour, all four dim while a page without a value is on.
+- Demo mode: eight simulated entities (light, fan, blind, heater, stereo, fridge, scene, lock). Actions change them locally.
 
 ## 4. Link state and stale handling
 
@@ -480,6 +507,8 @@ turns every LED off, the alarm included.
   - The fill is `knob_led_fill` in knob_logic, the motor mode (#8) uses it for the throttle.
   - Gauges (#16): the value's place on its arc on the four rim LEDs, blue while normal, amber in a warning zone, red in an alarm
     zone, the bottom LED off. Stale: all dark. Dark at night.
+  - Home (#19): the page's value on the four rim LEDs in the light's colour (else blue), all four dim while a page without a
+    value is on. Unavailable or offline: all dark. Dark at night.
 
 ## 8. Visual language
 

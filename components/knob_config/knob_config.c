@@ -4,12 +4,43 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "espos_config.h"
+#include "knob_home.h"
 #include "nvs.h"
 
 static const char *TAG = "knob_config";
 #define NS "knob"
+
+void knob_config_load_home(knob_cfg_home_t *c)
+{
+    memset(c, 0, sizeof(*c));
+    espos_config_get_str(NS, "ha_url", c->url, sizeof(c->url), NULL);
+    espos_config_get_str(NS, "ha_token", c->token, sizeof(c->token), NULL);
+    {
+        /* off the caller's stack, in PSRAM (several tasks load the settings) */
+        char *list = heap_caps_calloc(1, 512 + 256, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        char *names = list ? list + 512 : NULL;
+        if (list) {
+            espos_config_get_str(NS, "ha_entities", list, 512, NULL);
+            espos_config_get_str(NS, "ha_names", names, 256, NULL);
+            c->n = knob_home_split_ids(list, c->ids, KNOB_CFG_MAX_HOME);
+        }
+        /* the names in the same order; an empty one between commas keeps Home Assistant's */
+        const char *p = names ? names : "";
+        for (int i = 0; i < KNOB_CFG_MAX_HOME && *p; i++) {
+            const char *e = strchr(p, ',');
+            size_t l = e ? (size_t)(e - p) : strlen(p);
+            while (l && *p == ' ') { p++; l--; }
+            while (l && p[l - 1] == ' ') l--;
+            snprintf(c->names[i], sizeof(c->names[i]), "%.*s", (int)(l < 15 ? l : 15), p);
+            if (!e) break;
+            p = e + 1;
+        }
+        heap_caps_free(list);
+    }
+}
 
 void knob_config_load(knob_cfg_t *c)
 {
@@ -90,6 +121,7 @@ void knob_config_load(knob_cfg_t *c)
         espos_config_get_str(NS, key, c->gauges[c->n_gauges].name, sizeof(c->gauges[0].name), NULL);
         c->n_gauges++;
     }
+    if (espos_config_get_bool(NS, "home_mode", &on) == ESP_OK) c->home_mode = on;
     char hp[16] = "chartplotter";
     espos_config_get_str(NS, "hid_profile", hp, sizeof(hp), NULL);
     c->hid_profile = !strcmp(hp, "media") ? 1 : !strcmp(hp, "nav") ? 2 : 0;

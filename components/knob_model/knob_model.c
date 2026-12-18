@@ -31,6 +31,8 @@
 #include "input.h"
 #include "knob_motor.h"
 #include "knob_gauge.h"
+#include "knob_ha.h"
+#include "knob_home.h"
 #include "knob_net.h"
 #include "knob_power.h"
 #include "lv_port.h"
@@ -129,6 +131,84 @@ static TaskHandle_t s_model_task;
  * out under s_mux by the model task. */
 static knob_gauge_src_t s_gauge[KNOB_GAUGE_MAX];
 static knob_gauge_src_t s_gauge_tmp;   /* the stream task's working copy */
+
+/* Home Assistant (#19): the entities of the HOME pages. Written by the link's task (in demo mode by the model on an action),
+ * read under s_mux. The link's settings are read once at boot. */
+static bool s_demo;                                  /* (defined again below, where the demo lives) */
+static knob_cfg_home_t s_hcfg;
+static knob_home_ent_t s_home[KNOB_HOME_MAX];
+static knob_home_ent_t s_home_tmp[KNOB_HOME_MAX];   /* the link task's working copy */
+static char s_home_unit[12];                         /* Home Assistant's temperature unit */
+static volatile uint16_t s_home_fail_seq;
+static volatile uint8_t s_home_fail_page;
+static int s_home_n;                                 /* pages: the configured entities, or the demo's */
+static bool s_home_started;
+
+static void home_failed(int page)
+{
+    s_home_fail_page = (uint8_t)page;
+    uint16_t n = (uint16_t)(s_home_fail_seq + 1);
+    s_home_fail_seq = n ? n : 1;
+}
+
+/* The link's task is the only writer outside demo mode: reading s_home without the lock is safe there. */
+static void ha_on_event(const char *json, size_t len)
+{
+    memcpy(s_home_tmp, s_home, sizeof(s_home));
+    int n = knob_home_apply(s_home_tmp, s_home_n, json, len);
+    if (n <= 0) return;
+    portENTER_CRITICAL(&s_mux);
+    memcpy(s_home, s_home_tmp, sizeof(s_home));
+    portEXIT_CRITICAL(&s_mux);
+}
+
+static void ha_on_temp_unit(const char *u)
+{
+    portENTER_CRITICAL(&s_mux);
+    snprintf(s_home_unit, sizeof(s_home_unit), "%s", u);
+    portEXIT_CRITICAL(&s_mux);
+}
+
+static void ha_on_result(int page, bool ok)
+{
+    if (!ok) home_failed(page);
+}
+
+/* Starts the link once HOME is on and set up. Called at boot and when HOME is switched on. */
+static void home_start(void)
+{
+    if (s_home_started || s_demo || !s_cfg.home_mode) return;
+    if (!s_hcfg.url[0] || !s_hcfg.token[0] || s_hcfg.n == 0) {
+        ESP_LOGW(TAG, "HOME: Home Assistant not set up (URL, token and entities on the settings page)");
+        return;
+    }
+    static const knob_ha_cb_t cb = { .on_event = ha_on_event, .on_temp_unit = ha_on_temp_unit, .on_result = ha_on_result };
+    esp_err_t e = knob_ha_start(s_hcfg.url, s_hcfg.token, s_hcfg.ids, s_hcfg.n, &cb);
+    s_home_started = e == ESP_OK;
+    ESP_LOGI(TAG, "HOME: Home Assistant link %s, %d entit%s", e == ESP_OK ? "started" : esp_err_to_name(e), s_hcfg.n,
+             s_hcfg.n == 1 ? "y" : "ies");
+}
+
+/* The HOME screen's set and press actions: to Home Assistant, or to the simulated entities in demo mode. */
+static void home_action(const marine_ui_action_t *a)
+{
+    int page = (int)a->meta;
+    if (page < 0 || page >= s_home_n) return;
+    knob_home_ent_t e;
+    portENTER_CRITICAL(&s_mux);
+    e = s_home[page];
+    portEXIT_CRITICAL(&s_mux);
+    knob_home_call_t c;
+    bool ok = a->action == MARINE_ACT_HOME_SET ? knob_home_call_set(&e, a->value / 100.0, &c) : knob_home_call_press(&e, &c);
+    if (!ok) return;
+    if (s_demo) {
+        portENTER_CRITICAL(&s_mux);
+        knob_home_demo_call(&s_home[page], &c);
+        portEXIT_CRITICAL(&s_mux);
+        return;
+    }
+    if (!knob_ha_call(page, &c, e.id)) home_failed(page);   /* not online, or the queue is full: nothing was sent */
+}
 
 /* A value or meta item for a gauge path: true when it was one. Stream task. */
 static bool gauge_update(const espos_sk_update_t *u)
@@ -747,6 +827,12 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
         }
         strncpy(s->boot_phase, ns.text, sizeof(s->boot_phase) - 1);
         s->boot_progress_pct = ns.progress;
+        /* HOME (#19) needs Home Assistant, not SignalK: with HOME on screen and its link set up, the mode shows as soon as
+         * Wi-Fi is up, whatever the SignalK server does. Its own overlay covers a missing Home Assistant. */
+        if (s->system_screen != MARINE_SCREEN_OPERATIONAL && s->system_screen != MARINE_SCREEN_WIFI_PORTAL && s_home_started &&
+            marine_ui_get_active_mode() == MARINE_MODE_HOME) {
+            s->system_screen = MARINE_SCREEN_OPERATIONAL;
+        }
     }
 
     /* Night palette: follows environment.mode, default day until the first value. */
@@ -897,6 +983,34 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
         knob_gauge_view(&g, s_demo ? knob_gauge_demo_path(i) : s_cfg.gauges[i].path, s_demo ? "" : s_cfg.gauges[i].name, now,
                         &s->gauges[i]);
     }
+
+    /* Home Assistant (#19) */
+    s->home_mode = s_cfg.home_mode;
+    s->home_count = (uint8_t)s_home_n;
+    {
+        static knob_home_ent_t he;   /* model task only, off its stack */
+        char unit[12];
+        for (int i = 0; i < s_home_n; i++) {
+            portENTER_CRITICAL(&s_mux);
+            he = s_home[i];
+            memcpy(unit, s_home_unit, sizeof(unit));
+            portEXIT_CRITICAL(&s_mux);
+            knob_home_view(&he, s_demo ? "" : s_hcfg.names[i], unit, &s->home[i]);
+        }
+    }
+    if (s_demo) {
+        s->home_link = MARINE_HOME_ONLINE;
+    } else if (!s_home_started) {
+        s->home_link = MARINE_HOME_NOT_SET_UP;
+    } else {
+        knob_ha_status_t hs;
+        knob_ha_status(&hs);
+        s->home_link = hs.state == KNOB_HA_ONLINE ? MARINE_HOME_ONLINE
+                     : hs.state == KNOB_HA_AUTH_FAILED ? MARINE_HOME_TOKEN_REFUSED
+                     : hs.state == KNOB_HA_OFF ? MARINE_HOME_NOT_SET_UP : MARINE_HOME_CONNECTING;
+    }
+    s->home_fail_seq = s_home_fail_seq;
+    s->home_fail_page = s_home_fail_page;
 
     /* Motor (#8) */
     s->motor_mode = s_cfg.motor_mode;
@@ -1154,7 +1268,7 @@ static void setting_write_async(void *arg)
     case KNOB_SET_MODES: {
         /* MODES page: the item in the high byte (knob_modes_page order), on or off in the low one */
         static const char *const keys[KNOB_MODES_PAGE_COUNT] = { "ap_mode", "lights_mode", "anchor_mode", "music_mode",
-                                                                 "motor_mode", "usb_mode", "gauge_mode" };
+                                                                 "motor_mode", "usb_mode", "gauge_mode", "home_mode" };
         int i = (v >> 8) & 0xFF;
         if (i < KNOB_MODES_PAGE_COUNT) knob_config_set_bool(keys[i], (v & 1) != 0);
         break;
@@ -1221,6 +1335,8 @@ void knob_model_action_cb(const marine_ui_action_t *act, void *ctx)
     case MARINE_ACT_MOTOR_TURN: motor_event(MARINE_ACT_MOTOR_TURN, (int)act->value); return;
     case MARINE_ACT_MOTOR_LONG:
     case MARINE_ACT_MOTOR_ACK: motor_event(act->action, 0); return;
+    case MARINE_ACT_HOME_SET:
+    case MARINE_ACT_HOME_PRESS: home_action(act); return;   /* Home Assistant, or the simulation in demo mode */
     case MARINE_ACT_ALARM_ACK: s_ack_latch = true; break; /* and the server call below */
     default: break;
     }
@@ -1252,6 +1368,7 @@ bool knob_model_mode_enabled(int mode)
     case MARINE_MODE_MUSIC: return s_cfg.music_mode;
     case MARINE_MODE_MOTOR: return s_cfg.motor_mode;
     case MARINE_MODE_GAUGE: return s_cfg.gauge_mode;
+    case MARINE_MODE_HOME: return s_cfg.home_mode;
     default: return true;   /* settings */
     }
 }
@@ -1292,6 +1409,7 @@ void knob_model_restore_mode(void)
         s_cfg.ap_mode = c.ap_mode; s_cfg.lights_mode = c.lights_mode; s_cfg.anchor_mode = c.anchor_mode;
         s_cfg.usb_mode = c.usb_mode; s_cfg.music_mode = c.music_mode; s_cfg.motor_mode = c.motor_mode;
         s_cfg.gauge_mode = c.gauge_mode;
+        s_cfg.home_mode = c.home_mode;
         portEXIT_CRITICAL(&s_mux);
         if (!knob_model_mode_enabled(s_boot_mode)) s_boot_mode = first_enabled_mode();
     }    ESP_LOGI(TAG, "boot mode %d (stored %d, USB-HID last %d)", (int)s_boot_mode, stored, (int)knob_config_last_hid());
@@ -1555,6 +1673,7 @@ static void on_config_key(const char *key)
     s_cfg.usb_mode = cfg.usb_mode;
     s_cfg.motor_mode = cfg.motor_mode;
     s_cfg.gauge_mode = cfg.gauge_mode;
+    s_cfg.home_mode = cfg.home_mode;
     s_cfg.motor_curve = cfg.motor_curve;
     s_cfg.motor_max_ahead_pct = cfg.motor_max_ahead_pct;
     s_cfg.motor_max_astern_pct = cfg.motor_max_astern_pct;
@@ -1589,6 +1708,10 @@ static void on_config_key(const char *key)
         ESP_LOGW(TAG, "light channel settings apply after a restart");
     } else if (!strcmp(key, "motor_id") || !strcmp(key, "motor_power")) {
         ESP_LOGW(TAG, "motor paths apply after a restart");
+    } else if (!strncmp(key, "ha_", 3)) {
+        ESP_LOGW(TAG, "Home Assistant settings apply after a restart");
+    } else if (!strcmp(key, "home_mode")) {
+        home_start();   /* switched on: the link starts now if it is set up */
     } else {
         apply_device_settings(&now);
     }
@@ -1599,8 +1722,17 @@ void knob_model_subscribe(void)
     /* The settings store is up once espos_start() has returned. The tasks already run on the defaults. */
     static knob_cfg_t cfg;
     knob_config_load(&cfg);
+    knob_config_load_home(&s_hcfg);
     portENTER_CRITICAL(&s_mux);
     s_cfg = cfg;
+    if (cfg.demo) {
+        s_home_n = KNOB_HOME_DEMO_COUNT;
+        for (int i = 0; i < s_home_n; i++) knob_home_demo(&s_home[i], i);
+        snprintf(s_home_unit, sizeof(s_home_unit), "\xC2\xB0" "C");
+    } else {
+        s_home_n = s_hcfg.n;
+        for (int i = 0; i < s_home_n; i++) knob_home_ent_init(&s_home[i], s_hcfg.ids[i]);
+    }
     portEXIT_CRITICAL(&s_mux);
     knob_actions_set_anchor_radius(s_cfg.anchor_radius_m);
     knob_actions_set_allow_control(cfg.allow_control, "boot");
@@ -1633,4 +1765,5 @@ void knob_model_subscribe(void)
     if (held) knob_model_autodemo_toggle();   /* a serial p during the boot: demo mode on, restart */
     subscribe_all();
     ESP_LOGI(TAG, "subscribed, %d light channel(s), autopilot '%s'", N_LIGHTS, s_cfg.autopilot_id);
+    home_start();
 }

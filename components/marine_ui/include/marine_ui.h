@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "lvgl.h"
 #include "knob_gauge.h"
+#include "knob_home.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -22,6 +23,7 @@ typedef enum {
     MARINE_MODE_MUSIC,          // appended: the numbers are stored as the last mode. On the ring it sits after ANCHOR.
     MARINE_MODE_MOTOR,          // appended (#8). On the ring it sits after AUTO.
     MARINE_MODE_GAUGE,          // appended (#16). On the ring it sits after MUSIC.
+    MARINE_MODE_HOME,           // appended (#19). On the ring it sits after GAUGE.
     MARINE_MODE_COUNT
 } marine_ui_mode_t;
 
@@ -91,7 +93,9 @@ typedef enum {
     MARINE_ACT_MOTOR_TURN,          // value = +1 or -1, one encoder click on the motor screen (sent at once, not batched)
     MARINE_ACT_MOTOR_LONG,          // value = 1, long press on the motor screen: arm, neutral, or disarm (knob_motor decides)
     MARINE_ACT_SETTING_PREVIEW,     // value = knob_setting_t, meta = a value to show at once without storing (brightness)
-    MARINE_ACT_MOTOR_ACK            // value = 1, double press while the limit warning shows: lifts both limits
+    MARINE_ACT_MOTOR_ACK,           // value = 1, double press while the limit warning shows: lifts both limits
+    MARINE_ACT_HOME_SET,            // value = the page's value in display units x 100, meta = page (#19)
+    MARINE_ACT_HOME_PRESS           // value = 1, meta = page: the page's press action (after the confirm turn for a lock)
 } marine_ui_action_type_t;
 
 typedef struct {
@@ -115,6 +119,13 @@ typedef enum {
     MARINE_RESULT_NO_POSITION,  // no fresh position, nothing was sent
     MARINE_RESULT_FAILED        // the server refused the call or did not answer
 } marine_action_result_t;
+
+typedef enum {
+    MARINE_HOME_NOT_SET_UP = 0,    // no URL, token or entity
+    MARINE_HOME_CONNECTING,
+    MARINE_HOME_TOKEN_REFUSED,
+    MARINE_HOME_ONLINE,
+} marine_home_link_t;
 
 typedef enum { MARINE_VOL_PLAY = 0, MARINE_VOL_PAUSE, MARINE_VOL_NEXT, MARINE_VOL_PREVIOUS } marine_vol_control_t;
 typedef enum { MARINE_PLAY_STOPPED = 0, MARINE_PLAY_PLAYING, MARINE_PLAY_PAUSED } marine_play_state_t;
@@ -305,6 +316,14 @@ typedef struct {
     bool gauge_mode;               // the GAUGE slot is on the ring (knob.gauge_mode)
     uint8_t gauge_count;           // pages, 0 = no path configured
     knob_gauge_view_t gauges[KNOB_GAUGE_MAX];
+
+    // Home Assistant (#19): one page per configured entity, from the knob's own link to Home Assistant (not SignalK).
+    bool home_mode;                // the HOME slot is on the ring (knob.home_mode)
+    uint8_t home_count;            // pages, 0 = no entity configured
+    uint8_t home_link;             // marine_home_link_t
+    knob_home_view_t home[KNOB_HOME_MAX];
+    uint16_t home_fail_seq;        // counts calls Home Assistant refused or that could not be sent, 0 = none yet
+    uint8_t home_fail_page;        // the page of the last one
 } marine_ui_snapshot_t;
 
 /**
@@ -354,6 +373,7 @@ marine_ui_mode_t marine_ui_get_active_mode(void);
 uint8_t marine_ui_get_selected_light(void);
 uint8_t marine_ui_get_selected_vol_target(void);
 uint8_t marine_ui_get_gauge_page(void);   // the gauge page shown (#16)
+uint8_t marine_ui_get_home_page(void);    // the HOME page shown (#19)
 
 /**
  * @brief Opens a mode without the mode ring and without emitting MARINE_ACT_MODE_CHANGED, for the boot restore. A system

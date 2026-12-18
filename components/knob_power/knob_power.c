@@ -251,6 +251,35 @@ static void gauge_pattern(const marine_ui_snapshot_t *s)
     s_level = true;
 }
 
+/* HOME (#19): the page's value as a fill in the entity's colour (a light's own, else cyan), scaled to the LED range. A page
+ * without a value lights all four dimly while it is on. Dark at night, while unavailable or offline. */
+static void home_pattern(const marine_ui_snapshot_t *s)
+{
+    uint8_t f[BOARD_LED_COUNT][3];
+    memset(f, 0, sizeof(f));
+    uint8_t p = marine_ui_get_home_page();
+    if (p < s->home_count && s->home_link == MARINE_HOME_ONLINE && !s->night_palette) {
+        const knob_home_view_t *v = &s->home[p];
+        if (v->known && v->available) {
+            uint8_t col[3] = { 0, 32, 64 };
+            if (v->color) {
+                uint32_t c = v->color;
+                col[0] = (uint8_t)(((c >> 16) & 0xFF) / 4); col[1] = (uint8_t)(((c >> 8) & 0xFF) / 4); col[2] = (uint8_t)((c & 0xFF) / 4);
+            }
+            if (v->has_value && v->hi > v->lo) {
+                double fr = (v->v - v->lo) / (v->hi - v->lo);
+                uint16_t lv[4];
+                knob_led_fill((float)(fr < 0 ? 0 : fr > 1 ? 1 : fr), 4, lv);
+                for (int k = 0; k < 4; k++) px_set(f, FILL_IDX[k], col, lv[k]);
+            } else if (v->on) {
+                for (int k = 0; k < 4; k++) px_set(f, FILL_IDX[k], col, 250);
+            }
+        }
+    }
+    for (int i = 0; i < BOARD_LED_COUNT; i++) { s_px[i][0] = f[i][0]; s_px[i][1] = f[i][1]; s_px[i][2] = f[i][2]; }
+    s_level = true;
+}
+
 void knob_power_apply_snapshot(const marine_ui_snapshot_t *s, marine_ui_mode_t active_mode)
 {
     static bool on_course;
@@ -295,6 +324,11 @@ void knob_power_apply_snapshot(const marine_ui_snapshot_t *s, marine_ui_mode_t a
         if (active_mode == MARINE_MODE_GAUGE && s->active_alarm == MARINE_ALARM_NONE) {
             s_steer = STEER_NONE;
             gauge_pattern(s);
+            return;
+        }
+        if (active_mode == MARINE_MODE_HOME && s->active_alarm == MARINE_ALARM_NONE) {
+            s_steer = STEER_NONE;
+            home_pattern(s);
             return;
         }
         if ((active_mode == MARINE_MODE_DIMMER || active_mode == MARINE_MODE_MUSIC) && s->active_alarm == MARINE_ALARM_NONE) {

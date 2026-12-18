@@ -202,7 +202,9 @@ static void test_mode_names(void)
     TEST_ASSERT_EQUAL_INT(6, knob_mode_from_name("motor"));
     TEST_ASSERT_EQUAL_STRING("gauge", knob_mode_name(7));
     TEST_ASSERT_EQUAL_INT(7, knob_mode_from_name("gauge"));
-    TEST_ASSERT_EQUAL_STRING("unknown", knob_mode_name(8));
+    TEST_ASSERT_EQUAL_STRING("home", knob_mode_name(8));
+    TEST_ASSERT_EQUAL_INT(8, knob_mode_from_name("home"));
+    TEST_ASSERT_EQUAL_STRING("unknown", knob_mode_name(9));
     TEST_ASSERT_EQUAL_STRING("unknown", knob_mode_name(-1));
 }
 
@@ -1021,7 +1023,11 @@ static void test_modes_page(void)
     TEST_ASSERT_FALSE(knob_modes_toggle_ok(0x04, 2));     /* the last one on stays on */
     TEST_ASSERT_TRUE(knob_modes_toggle_ok(0x04, 1));      /* switching another one on is fine */
     TEST_ASSERT_TRUE(knob_modes_toggle_ok(0x3F, 6));      /* GAUGE (#16) is item 6 */
-    TEST_ASSERT_FALSE(knob_modes_toggle_ok(0x7F, 7));
+    TEST_ASSERT_TRUE(knob_modes_toggle_ok(0x7F, 7));      /* HOME (#19) is item 7 */
+    TEST_ASSERT_FALSE(knob_modes_toggle_ok(0xFF, 8));
+    TEST_ASSERT_EQUAL_INT(8, knob_modes_count(0xFF));
+    TEST_ASSERT_EQUAL_INT(KNOB_MODE_HOME, knob_modes_page[7]);
+    TEST_ASSERT_EQUAL_STRING("HOME", knob_modes_page_name[7]);
     TEST_ASSERT_EQUAL_INT(KNOB_MODE_HID, knob_modes_page[5]);
     TEST_ASSERT_EQUAL_INT(KNOB_MODE_GAUGE, knob_modes_page[6]);
     TEST_ASSERT_EQUAL_STRING("GAUGE", knob_modes_page_name[6]);

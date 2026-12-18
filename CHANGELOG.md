@@ -11,6 +11,8 @@ To release, set `version.txt` to the version, rename `[Unreleased]` to the versi
 Gauge mode with SignalK zones, readable setup screens, updates that need less memory, dimmer levels.
 
 ### Added
+- HOME mode: up to eight Home Assistant entities (lights, switches, fans, blinds, heating, media, scenes, locks, sensors),
+  straight over Home Assistant's WebSocket API. Off by default.
 - A double press on the start and no-server screens opens the mode ring, so SETUP and demo mode work without a server.
 - GAUGE mode: up to four SignalK values as gauges, coloured by the zones set on the server. Read only.
 - `UPDATING FIRMWARE` on the screen while an update is installed.

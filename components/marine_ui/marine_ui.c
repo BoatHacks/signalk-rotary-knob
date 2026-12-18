@@ -50,7 +50,7 @@ typedef struct {
 } marine_mode_desc_t;
 
 // Mode ring slots in ring order, clockwise (owner, 2026-11-24): motor, autopilot, anchor, lights, music, gauges (#16, after
-// music), USB, setup. The
+// music), home (#19), USB, setup. The
 // visible ones are spaced evenly with AUTO at 12 o'clock, so MOTOR sits just left of it. A switched-off mode is left out and
 // the order of the others stays (ui-design section 2).
 static const marine_ui_mode_t ring_slot_modes[MARINE_MODE_COUNT] = {
@@ -60,6 +60,7 @@ static const marine_ui_mode_t ring_slot_modes[MARINE_MODE_COUNT] = {
     MARINE_MODE_DIMMER,
     MARINE_MODE_MUSIC,
     MARINE_MODE_GAUGE,
+    MARINE_MODE_HOME,            // #19, after the gauges
     MARINE_MODE_USB_HID,
     MARINE_MODE_SETTINGS
 };
@@ -77,6 +78,8 @@ static marine_ui_snapshot_t snap;
 static marine_ui_action_cb_t s_action_cb = NULL;
 static uint8_t gau_page = 0;   // the gauge page shown (#16)
 static uint8_t gau_page_peek(void) { return gau_page < snap.gauge_count ? gau_page : 0; }
+static uint8_t hom_page = 0;   // the HOME page shown (#19)
+static uint8_t hom_page_peek(void) { return hom_page < snap.home_count ? hom_page : 0; }
 static void *s_action_ctx = NULL;
 static marine_ui_mode_t active_mode = MARINE_MODE_AUTOPILOT;
 static marine_alarm_type_t prev_alarm_state = MARINE_ALARM_NONE;
@@ -332,6 +335,11 @@ static void motor_refresh(void);
 static lv_obj_t* build_gauge_screen(void);
 static void gauge_on_input(marine_semantic_input_t ev, int32_t val);
 static void gauge_refresh(void);
+static lv_obj_t* build_home_screen(void);
+static void home_on_input(marine_semantic_input_t ev, int32_t val);
+static void home_refresh(void);
+static void home_tick(uint32_t now_ms);
+static void home_reset_transients(void);
 static bool settings_takes_double(void);
 static void settings_tick(void);
 static void settings_enter(void);
@@ -344,7 +352,8 @@ static const marine_mode_desc_t mode_registry[MARINE_MODE_COUNT] = {
     [MARINE_MODE_SETTINGS]     = { MARINE_MODE_SETTINGS,     "SETUP",  build_settings_screen, settings_on_input, settings_refresh },
     [MARINE_MODE_MUSIC]       = { MARINE_MODE_MUSIC,       "MUSIC", build_music_screen, music_on_input, music_refresh },
     [MARINE_MODE_MOTOR]       = { MARINE_MODE_MOTOR,       "MOTOR", build_motor_screen, motor_on_input, motor_refresh },
-    [MARINE_MODE_GAUGE]       = { MARINE_MODE_GAUGE,       "GAUGE", build_gauge_screen, gauge_on_input, gauge_refresh }
+    [MARINE_MODE_GAUGE]       = { MARINE_MODE_GAUGE,       "GAUGE", build_gauge_screen, gauge_on_input, gauge_refresh },
+    [MARINE_MODE_HOME]        = { MARINE_MODE_HOME,        "HOME",  build_home_screen,  home_on_input,  home_refresh }
 };
 
 static void emit_action(marine_ui_mode_t mode, marine_ui_action_type_t act, int32_t val, int32_t meta) {
@@ -421,6 +430,11 @@ static const char *essential_stale_reason(void) {
     case MARINE_MODE_DIMMER:
         if (value_is_stale(snap.dimmer_updated_ms, snap.dimmer_timeout_ms)) return "NO LIGHT DATA";
         return NULL;
+    case MARINE_MODE_HOME:
+        // Home Assistant's own link (#19). Not set up shows on the HOME screen itself.
+        if (snap.home_link == MARINE_HOME_CONNECTING) return "NO LINK";
+        if (snap.home_link == MARINE_HOME_TOKEN_REFUSED) return "TOKEN REFUSED";
+        return NULL;
     default:
         return NULL; // USB-HID needs the USB host only
     }
@@ -430,6 +444,8 @@ static const char *essential_stale_reason(void) {
 static stale_state_t current_stale(void) {
     // HID needs the USB host only, and the settings must work without a link (the setup access point is there to fix one).
     if (active_mode == MARINE_MODE_USB_HID || active_mode == MARINE_MODE_SETTINGS) return STALE_NONE;
+    // HOME needs Home Assistant, not SignalK (#19): only its own link counts.
+    if (active_mode == MARINE_MODE_HOME) return essential_stale_reason() != NULL ? STALE_ESSENTIAL : STALE_NONE;
     if (!snap.signalk_connected) return STALE_LINK;
     if (essential_stale_reason() != NULL) return STALE_ESSENTIAL;
     return STALE_NONE;
@@ -724,6 +740,18 @@ static void refresh_mode_ring_center_preview(void) {
         snprintf(top_b, sizeof(top_b), "%s", g->name);
         snprintf(mid_b, sizeof(mid_b), "%s %s", g->text, g->valid ? g->unit : "");
         snprintf(bot_b, sizeof(bot_b), "PAGE %u/%u", (unsigned)(p + 1), (unsigned)snap.gauge_count);
+    } else if (active_mode == MARINE_MODE_HOME) {
+        if (snap.home_count && snap.home_link != MARINE_HOME_NOT_SET_UP) {
+            uint8_t p = hom_page_peek();
+            const knob_home_view_t *h = &snap.home[p];
+            snprintf(top_b, sizeof(top_b), "%.23s", h->name);
+            snprintf(mid_b, sizeof(mid_b), "%.15s %.7s", h->value, h->unit);
+            snprintf(bot_b, sizeof(bot_b), "PAGE %u/%u", (unsigned)(p + 1), (unsigned)snap.home_count);
+        } else {
+            snprintf(top_b, sizeof(top_b), "HOME");
+            snprintf(mid_b, sizeof(mid_b), "NOT SET UP");
+            snprintf(bot_b, sizeof(bot_b), "2x MODES");
+        }
     } else if (active_mode == MARINE_MODE_SETTINGS) {
         snprintf(top_b, sizeof(top_b), "SETTINGS");
         snprintf(mid_b, sizeof(mid_b), "%d ITEMS", (int)KNOB_SET_COUNT);
@@ -753,6 +781,7 @@ static bool ring_slot_visible(int s) {
     if (m == MARINE_MODE_MUSIC) return snap.music_mode;
     if (m == MARINE_MODE_MOTOR) return snap.motor_mode;
     if (m == MARINE_MODE_GAUGE) return snap.gauge_mode;
+    if (m == MARINE_MODE_HOME) return snap.home_mode;
     return true;
 }
 
@@ -778,7 +807,10 @@ static void refresh_mode_ring(void) {
         }
         float a = (float)(-M_PI / 2.0) + (float)(k - top) * 2.0f * (float)M_PI / (float)n;
         k++;
-        lv_obj_align(ring_slot_boxes[s], LV_ALIGN_CENTER, (int)lroundf(86.0f * cosf(a)), (int)lroundf(86.0f * sinf(a)));
+        // Nine slots (every mode on and a USB host) need smaller boxes a little further out, so neighbours stay apart.
+        float r = n > 8 ? 88.0f : 86.0f;
+        lv_obj_set_size(ring_slot_boxes[s], n > 8 ? 50 : 58, n > 8 ? 44 : 46);
+        lv_obj_align(ring_slot_boxes[s], LV_ALIGN_CENTER, (int)lroundf(r * cosf(a)), (int)lroundf(r * sinf(a)));
         lv_obj_remove_flag(ring_slot_boxes[s], LV_OBJ_FLAG_HIDDEN);
 
         bool sel = (s == ring_selected_slot);
@@ -1833,9 +1865,10 @@ static void build_overlays_and_system(void) {
         lv_obj_align(ring_slot_boxes[s], LV_ALIGN_CENTER, 0, -86);
         lv_obj_remove_flag(ring_slot_boxes[s], LV_OBJ_FLAG_SCROLLABLE);
 
-        // In ring order: propeller, ship's wheel, anchor, light bulb, music notes, gauge, USB, gear.
+        // In ring order: propeller, ship's wheel, anchor, light bulb, music notes, gauge, house, USB, gear.
         static const char *const slot_icons[MARINE_MODE_COUNT] = { "\xEF\xA1\xA3", "\xEF\x99\x95", "\xEF\x84\xBD", "\xEF\x83\xAB",
-                                                                   "\xEF\x80\x81", "\xEF\x8F\xBD", "\xEF\x8A\x87", "\xEF\x80\x93" };
+                                                                   "\xEF\x80\x81", "\xEF\x8F\xBD", "\xEF\x80\x95", "\xEF\x8A\x87",
+                                                                   "\xEF\x80\x93" };
         ring_slot_icons[s] = lv_label_create(ring_slot_boxes[s]);
         lv_obj_set_style_text_font(ring_slot_icons[s], &knob_icon_28, 0);
         lv_label_set_text(ring_slot_icons[s], slot_icons[s]);
@@ -2287,6 +2320,7 @@ static void cancel_transients(void) {
     dimmer_pending_sent = false;
     dimmer_wake_active = false;
     anchor_preview_active = false;
+    home_reset_transients();
 }
 
 // --- Settings screen (#5, ui-design section 3.5). A list of what a skipper changes at the helm. Values come from the snapshot
@@ -2384,14 +2418,14 @@ static lv_obj_t* build_settings_screen(void) {
         lv_obj_add_flag(set_menu_items[i], LV_OBJ_FLAG_HIDDEN);
     }
 
-    // MODES page: pills in rows of two, three and two, in the page's order, filled while the mode is on.
-    static const int8_t mode_pill_xy[KNOB_MODES_PAGE_COUNT][2] = { { -42, -44 }, { 42, -44 }, { -78, 0 }, { 0, 0 }, { 78, 0 },
-                                                                   { -42, 44 }, { 42, 44 } };
+    // MODES page: pills in four rows of two (eight since #19), in the page's order, filled while the mode is on.
+    static const int8_t mode_pill_xy[KNOB_MODES_PAGE_COUNT][2] = { { -40, -51 }, { 40, -51 }, { -40, -17 }, { 40, -17 },
+                                                                   { -40, 17 },  { 40, 17 },  { -40, 51 },  { 40, 51 } };
     for (int i = 0; i < KNOB_MODES_PAGE_COUNT; i++) {
         lv_obj_t *p = lv_obj_create(scr);
-        lv_obj_set_size(p, 74, 36);
+        lv_obj_set_size(p, 76, 30);
         lv_obj_align(p, LV_ALIGN_CENTER, mode_pill_xy[i][0], mode_pill_xy[i][1]);
-        lv_obj_set_style_radius(p, 18, 0);
+        lv_obj_set_style_radius(p, 15, 0);
         lv_obj_set_style_pad_all(p, 0, 0);
         lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
         lv_obj_t *l = lv_label_create(p);
@@ -2414,7 +2448,7 @@ static uint32_t set_hidden(void) { return snap.motor_mode ? 0 : KNOB_SET_MOTOR_H
 // The MODES page's state from the snapshot: bit i for knob_modes_page[i].
 static uint8_t set_modes_mask(void) {
     bool on[KNOB_MODES_PAGE_COUNT] = { snap.ap_mode, snap.lights_mode, snap.anchor_mode, snap.music_mode, snap.motor_mode,
-                                       snap.usb_mode, snap.gauge_mode };
+                                       snap.usb_mode, snap.gauge_mode, snap.home_mode };
     uint8_t m = 0;
     for (int i = 0; i < KNOB_MODES_PAGE_COUNT; i++) if (on[i]) m |= (uint8_t)(1u << i);
     return m;
@@ -3224,6 +3258,263 @@ static void gauge_on_input(marine_semantic_input_t ev, int32_t val) {
     gauge_refresh();
 }
 
+// --- HOME (#19, docs/plans/issue-19-home-assistant.md): one Home Assistant entity per page. The firmware has turned the entity
+// into a knob_home_view_t: the name, the value text, the line under it, and for a page with a value its range and step. The
+// arc is the gauge's (270 degrees from 7:30): the value's fill in the entity's colour on a page with a value, the whole arc
+// lit while a switch, scene or lock page is on. Turn adjusts the value (sent after a 400 ms pause, amber until Home
+// Assistant shows it), or changes the page on a page without one. Long press on a page with a value switches the turn to
+// the pages (back after 5 s without input). Press runs the page's action; a lock asks for a confirm turn first. ---
+#define HOME_CONFIRM_MS 5000
+#define HOME_PAGES_MS 5000
+#define HOME_FAIL_SHOW_MS 3000
+static lv_obj_t *hom_track, *hom_dot, *hom_page_dot[KNOB_HOME_MAX];
+static lv_obj_t *hom_lbl_name, *hom_lbl_val, *hom_lbl_unit, *hom_lbl_line, *hom_lbl_lo, *hom_lbl_hi;
+static bool hom_pending, hom_pending_sent;
+static double hom_pending_v;
+static uint32_t hom_pending_deadline_ms;
+static bool hom_confirm;
+static uint32_t hom_confirm_until_ms;
+static bool hom_pages;                 // the turn changes the page on a page with a value
+static uint32_t hom_pages_until_ms;
+static uint16_t hom_fail_seen;
+static uint32_t hom_fail_until_ms;
+
+static void home_reset_transients(void) {
+    hom_pending = hom_pending_sent = false;
+    hom_confirm = false;
+    hom_pages = false;
+}
+
+static double home_clamp_step(const knob_home_view_t *v, double x) {
+    double step = v->step > 0 ? v->step : 1;
+    x = v->lo + round((x - v->lo) / step) * step;
+    if (x < v->lo) x = v->lo;
+    if (x > v->hi) x = v->hi;
+    if (fabs(x) < 1e-9) x = 0;
+    return x;
+}
+
+static lv_obj_t* build_home_screen(void) {
+    lv_obj_t *scr = lv_obj_create(NULL);
+    lv_obj_set_size(scr, 240, 240);
+    lv_obj_set_style_bg_color(scr, COL_BG, 0);
+    lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+
+    hom_track = lv_arc_create(scr);
+    lv_obj_set_size(hom_track, 206, 206);
+    lv_obj_center(hom_track);
+    lv_arc_set_bg_angles(hom_track, GAUGE_A0, (GAUGE_A0 + GAUGE_SWEEP) % 360);
+    lv_obj_set_style_arc_width(hom_track, 10, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(hom_track, 10, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(hom_track, lv_color_hex(0x16263E), LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(hom_track, false, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(hom_track, false, LV_PART_INDICATOR);
+    lv_obj_remove_style(hom_track, NULL, LV_PART_KNOB);
+    lv_obj_remove_flag(hom_track, LV_OBJ_FLAG_CLICKABLE);
+    hom_dot = mot_make_dot(scr, 12);
+
+    hom_lbl_name = anc_make_label(scr, &knob_font_20, -60);
+    lv_label_set_long_mode(hom_lbl_name, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(hom_lbl_name, 140, 24);
+    lv_obj_set_style_text_align(hom_lbl_name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(hom_lbl_name, LV_ALIGN_CENTER, 0, -60);
+    hom_lbl_val = anc_make_label(scr, &lv_font_montserrat_44, -12);
+    hom_lbl_unit = anc_make_label(scr, &lv_font_montserrat_20, 26);
+    hom_lbl_line = anc_make_label(scr, &knob_font_14, 50);
+    lv_label_set_long_mode(hom_lbl_line, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(hom_lbl_line, 160, 18);
+    lv_obj_set_style_text_align(hom_lbl_line, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(hom_lbl_line, LV_ALIGN_CENTER, 0, 50);
+    hom_lbl_lo = anc_make_label(scr, &lv_font_montserrat_12, 0);
+    lv_obj_align(hom_lbl_lo, LV_ALIGN_CENTER, -58, 78);
+    hom_lbl_hi = anc_make_label(scr, &lv_font_montserrat_12, 0);
+    lv_obj_align(hom_lbl_hi, LV_ALIGN_CENTER, 58, 78);
+    for (int i = 0; i < KNOB_HOME_MAX; i++) hom_page_dot[i] = mot_make_dot(scr, 6);
+    return scr;
+}
+
+// The accent of a page: a light's own colour by day, else the palette's.
+static lv_color_t home_accent(const knob_home_view_t *v) {
+    if (v->color && !snap.night_palette) return lv_color_hex(v->color);
+    return c_primary();
+}
+
+static void home_refresh(void) {
+    if (!hom_track) return;
+    int n = snap.home_count;
+    uint8_t page = hom_page_peek();
+    for (int i = 0; i < KNOB_HOME_MAX; i++) {
+        anc_show(hom_page_dot[i], n > 1 && i < n);
+        if (n > 1 && i < n) {
+            lv_obj_set_pos(hom_page_dot[i], 120 - n * 6 + i * 12 + 3, 120 + 96 - 3);
+            lv_obj_set_style_bg_color(hom_page_dot[i], i == page ? (hom_pages ? c_amber() : c_text()) : c_muted(), 0);
+        }
+    }
+    if (n == 0 || snap.home_link == MARINE_HOME_NOT_SET_UP) {
+        lv_obj_set_style_arc_opa(hom_track, LV_OPA_TRANSP, LV_PART_INDICATOR);
+        anc_show(hom_dot, false);
+        lv_obj_set_style_text_font(hom_lbl_name, &knob_font_20, 0);
+        anc_set_line(hom_lbl_name, "HOME", c_muted());
+        lv_obj_set_style_text_font(hom_lbl_val, &lv_font_montserrat_28, 0);
+        anc_set_line(hom_lbl_val, "NOT SET UP", c_muted());
+        anc_set_line(hom_lbl_unit, "", c_muted());
+        anc_set_line(hom_lbl_line, "SEE THE SETTINGS PAGE", c_muted());
+        anc_set_line(hom_lbl_lo, "", c_muted());
+        anc_set_line(hom_lbl_hi, "", c_muted());
+        return;
+    }
+    const knob_home_view_t *v = &snap.home[page];
+    bool live = v->known && v->available;
+    lv_color_t acc = home_accent(v);
+    double x = hom_pending ? hom_pending_v : v->v;
+    float f = 0;
+    if (v->has_value && v->hi > v->lo) f = (float)((x - v->lo) / (v->hi - v->lo));
+    if (f < 0) f = 0;
+    if (f > 1) f = 1;
+
+    // The arc: the value's fill on a page with a value, the whole arc while a page without one is on.
+    if (live && v->has_value && f > 0.004f) {
+        lv_arc_set_angles(hom_track, GAUGE_A0, gau_angle(f));
+        lv_obj_set_style_arc_color(hom_track, hom_pending ? c_amber() : acc, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_opa(hom_track, LV_OPA_COVER, LV_PART_INDICATOR);
+    } else if (live && !v->has_value && v->on) {
+        lv_arc_set_angles(hom_track, GAUGE_A0, (GAUGE_A0 + GAUGE_SWEEP) % 360);
+        lv_obj_set_style_arc_color(hom_track, acc, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_opa(hom_track, LV_OPA_60, LV_PART_INDICATOR);
+    } else {
+        lv_obj_set_style_arc_opa(hom_track, LV_OPA_TRANSP, LV_PART_INDICATOR);
+    }
+    anc_show(hom_dot, live && v->has_value);
+    if (live && v->has_value) {
+        float rad = (float)(GAUGE_A0 + f * GAUGE_SWEEP) * (float)(M_PI / 180.0);
+        lv_obj_set_pos(hom_dot, (int32_t)lroundf(120.0f + 103.0f * cosf(rad)) - 6, (int32_t)lroundf(120.0f + 103.0f * sinf(rad)) - 6);
+        lv_obj_set_style_bg_color(hom_dot, hom_pending ? c_amber() : c_text(), 0);
+    }
+
+    lv_obj_set_style_text_font(hom_lbl_name, strlen(v->name) > 10 ? &knob_font_14 : &knob_font_20, 0);
+    lv_obj_align(hom_lbl_name, LV_ALIGN_CENTER, 0, strlen(v->name) > 10 ? -56 : -60);
+    anc_set_line(hom_lbl_name, v->name, c_muted());
+
+    char val[24];
+    if (hom_pending) {
+        knob_home_format(v, x, val, sizeof(val));
+        if (x <= 0 && (v->kind == KNOB_HOME_LIGHT || v->kind == KNOB_HOME_FAN)) snprintf(val, sizeof(val), "OFF");
+    } else {
+        snprintf(val, sizeof(val), "%s", v->value);
+    }
+    lv_obj_set_style_text_font(hom_lbl_val, strlen(val) > 6 ? &lv_font_montserrat_28 : &lv_font_montserrat_44, 0);
+    anc_set_line(hom_lbl_val, val, !live ? c_muted() : hom_pending ? c_amber() : v->on ? c_text() : c_muted());
+    anc_set_line(hom_lbl_unit, live ? v->unit : "", c_muted());
+
+    // The line: a refused call, the confirm prompt, the page-turn hint, else what the firmware says.
+    char line[40];
+    lv_color_t lc = c_muted();
+    if (hom_fail_until_ms && snap.now_ms < hom_fail_until_ms && snap.home_fail_page == page) {
+        snprintf(line, sizeof(line), "FAILED");
+        lc = c_red();
+    } else if (hom_confirm) {
+        snprintf(line, sizeof(line), "TURN RIGHT: %s", v->confirm);
+        lc = c_amber();
+    } else if (hom_pages && v->adjustable) {
+        snprintf(line, sizeof(line), "TURN: PAGES");
+        lc = c_amber();
+    } else {
+        snprintf(line, sizeof(line), "%s", v->line);
+        if (!live) lc = c_muted();
+        else if (v->kind == KNOB_HOME_MEDIA || v->kind == KNOB_HOME_CLIMATE) lc = c_text();
+    }
+    anc_set_line(hom_lbl_line, line, lc);
+
+    bool ends = live && v->has_value && (v->kind == KNOB_HOME_NUMBER || v->kind == KNOB_HOME_CLIMATE);
+    char lo[12] = "", hi[12] = "";
+    if (ends) {
+        knob_home_view_t t = *v;
+        t.suffix[0] = '\0';
+        knob_home_format(&t, v->lo, lo, sizeof(lo));
+        knob_home_format(&t, v->hi, hi, sizeof(hi));
+    }
+    anc_set_line(hom_lbl_lo, lo, c_muted());
+    anc_set_line(hom_lbl_hi, hi, c_muted());
+}
+
+static void home_on_input(marine_semantic_input_t ev, int32_t val) {
+    int n = snap.home_count;
+    if (n == 0) return;
+    uint8_t page = hom_page_peek();
+    const knob_home_view_t *v = &snap.home[page];
+    bool live = v->known && v->available;
+    if (hom_pages) hom_pages_until_ms = snap.now_ms + HOME_PAGES_MS;
+    if (ev == MARINE_INPUT_TURN) {
+        if (hom_confirm) {
+            hom_confirm = false;
+            if (val > 0) emit_action(MARINE_MODE_HOME, MARINE_ACT_HOME_PRESS, 1, page);
+        } else if (live && v->adjustable && v->has_value && !hom_pages) {
+            double base = hom_pending ? hom_pending_v : v->v;
+            hom_pending_v = home_clamp_step(v, base + (double)val * v->step);
+            hom_pending = true;
+            hom_pending_sent = false;
+            hom_pending_deadline_ms = snap.now_ms + 400;   // a run of clicks is one call
+        } else if (n > 1) {
+            hom_page = (uint8_t)knob_list_wrap(page, val, n);
+            hom_pending = hom_pending_sent = false;
+        }
+    } else if (ev == MARINE_INPUT_SINGLE_PRESS) {
+        if (hom_confirm) {
+            hom_confirm = false;            // a press cancels the confirm
+        } else if (live && v->confirms) {
+            hom_confirm = true;
+            hom_confirm_until_ms = snap.now_ms + HOME_CONFIRM_MS;
+        } else if (live && v->press_acts) {
+            hom_pending = hom_pending_sent = false;
+            emit_action(MARINE_MODE_HOME, MARINE_ACT_HOME_PRESS, 1, page);
+        }
+    } else if (ev == MARINE_INPUT_LONG_PRESS) {
+        hom_confirm = false;
+        if (v->adjustable) {
+            hom_pages = !hom_pages;
+            hom_pages_until_ms = snap.now_ms + HOME_PAGES_MS;
+        }
+    }
+    home_refresh();
+}
+
+// The pending value's commit and end, the confirm's and the page turn's timeouts, a refused call. From marine_ui_tick.
+static void home_tick(uint32_t now_ms) {
+    bool dirty = false;
+    if (snap.home_fail_seq != hom_fail_seen) {
+        hom_fail_seen = snap.home_fail_seq;
+        hom_fail_until_ms = now_ms + HOME_FAIL_SHOW_MS;
+        hom_pending = hom_pending_sent = false;
+        dirty = true;
+    }
+    if (hom_fail_until_ms && now_ms >= hom_fail_until_ms) {
+        hom_fail_until_ms = 0;
+        dirty = true;
+    }
+    if (hom_confirm && now_ms >= hom_confirm_until_ms) {
+        hom_confirm = false;
+        dirty = true;
+    }
+    if (hom_pages && now_ms >= hom_pages_until_ms) {
+        hom_pages = false;
+        dirty = true;
+    }
+    if (hom_pending) {
+        uint8_t page = hom_page_peek();
+        const knob_home_view_t *v = &snap.home[page];
+        if (!hom_pending_sent && now_ms >= hom_pending_deadline_ms) {
+            hom_pending_sent = true;
+            emit_action(MARINE_MODE_HOME, MARINE_ACT_HOME_SET, (int32_t)lround(hom_pending_v * 100.0), page);
+        }
+        bool shown = v->has_value && fabs(v->v - hom_pending_v) < (v->step > 0 ? v->step / 2 : 0.5);
+        if (hom_pending_sent && (shown || now_ms >= hom_pending_deadline_ms + MARINE_PENDING_CONFIRM_TIMEOUT)) {
+            hom_pending = hom_pending_sent = false;
+            dirty = true;
+        }
+    }
+    if (dirty && active_mode == MARINE_MODE_HOME) home_refresh();
+}
+
 // --- CONTROL ON notice: allow control was switched on from the web page or the API (ui-design section 4) ---
 static void build_control_notice(void) {
     ovl_ctl_ring = lv_obj_create(lv_layer_top());
@@ -3328,7 +3619,7 @@ static void update_stale_overlay(void) {
             lv_label_set_text(stale_lbl_sub, "CONTROLS OFF");
         } else {
             lv_label_set_text(stale_lbl_title, reason);
-            lv_label_set_text(stale_lbl_age, "VALUE TOO OLD");
+            lv_label_set_text(stale_lbl_age, active_mode == MARINE_MODE_HOME ? "HOME ASSISTANT" : "VALUE TOO OLD");
             lv_label_set_text(stale_lbl_sub, "2x PRESS: MODES");
         }
         lv_obj_remove_flag(ovl_stale, LV_OBJ_FLAG_HIDDEN);
@@ -4178,6 +4469,7 @@ void marine_ui_tick(uint32_t now_ms) {
     music_tick();
     dfx_tick();
     if (active_mode == MARINE_MODE_MOTOR) motor_refresh();   // the confirm countdown and the reason timeouts
+    home_tick(now_ms);
     if (pilot_open && (now_ms - pilot_opened_ms >= 5000 || (!snap.ap_engaged && snap.ap_state != KNOB_AP_UNKNOWN) ||
                        active_mode != MARINE_MODE_AUTOPILOT ||
                        is_full_alarm_blocking())) {
@@ -4322,3 +4614,4 @@ void marine_ui_set_power(uint32_t dim_after_ms, uint8_t dim_pct, uint32_t off_af
 uint8_t marine_ui_get_selected_light(void) { return dimmer_selected_group; }
 uint8_t marine_ui_get_selected_vol_target(void) { return vol_sel; }
 uint8_t marine_ui_get_gauge_page(void) { return gau_page_peek(); }
+uint8_t marine_ui_get_home_page(void) { return hom_page_peek(); }

@@ -12,9 +12,13 @@ LOGIC := ../../components/knob_logic
 test_knob_logic: test_knob_logic.c $(LOGIC)/knob_logic.c $(LOGIC)/knob_demo.c $(LOGIC)/knob_motor.c $(LOGIC)/knob_autodemo.c $(LOGIC)/knob_gauge.c $(UNITY_DIR)/unity.c
 	$(CC) -std=c11 -Wall -Wextra -I$(LOGIC) -I$(UNITY_DIR) $^ -lm -o $@
 
+test_knob_home: test_knob_home.c $(LOGIC)/knob_home.c $(UNITY_DIR)/unity.c
+	$(CC) -std=c11 -Wall -Wextra -I$(LOGIC) -I$(UNITY_DIR) $^ -lm -o $@
+
 .PHONY: test clean
-test: test_knob_logic
+test: test_knob_logic test_knob_home
 	./test_knob_logic
+	./test_knob_home
 
 clean:
-	rm -f test_knob_logic test_knob_logic.exe
+	rm -f test_knob_logic test_knob_logic.exe test_knob_home test_knob_home.exe

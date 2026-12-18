@@ -9,6 +9,7 @@
 
 #define KNOB_CFG_MAX_LIGHTS 6
 #define KNOB_CFG_MAX_GAUGES 4
+#define KNOB_CFG_MAX_HOME 8      /* KNOB_HOME_MAX */
 
 typedef struct {
     char name[16];
@@ -46,9 +47,22 @@ typedef struct {
         char path[128];
         char name[16];       /* "" = from the path's meta or the path */
     } gauges[KNOB_CFG_MAX_GAUGES];
+    bool home_mode;          /* the HOME mode is on the ring (#19), off by default. The link's settings: knob_cfg_home_t */
     int n_lights;            /* channels with a non-empty path, compacted to the front of lights[] */
     knob_cfg_light_t lights[KNOB_CFG_MAX_LIGHTS];
 } knob_cfg_t;
+
+/* Home Assistant (#19): kept apart from knob_cfg_t, which is copied onto task stacks. Read once at boot (restart required). */
+typedef struct {
+    char url[128];           /* Home Assistant's base URL, "" not set up */
+    char token[256];         /* long-lived access token (a secret) */
+    int n;                   /* valid entity ids, in page order */
+    char ids[KNOB_CFG_MAX_HOME][64];
+    char names[KNOB_CFG_MAX_HOME][16]; /* "" = the entity's friendly_name */
+} knob_cfg_home_t;
+
+/* Reads the Home Assistant settings. Reads the settings store: internal RAM stack only, like knob_config_load(). */
+void knob_config_load_home(knob_cfg_home_t *out);
 
 /* Reads the settings. Falls back to the descriptor defaults, so it always fills in something usable. Reads the settings store:
  * call it from a task whose stack is in internal RAM. */

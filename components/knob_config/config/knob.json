@@ -273,6 +273,51 @@
    "restart_required": true
   },
   {
+   "name": "home_mode",
+   "type": "bool",
+   "default": false,
+   "title": "HOME mode",
+   "description": "Show the HOME mode on the mode ring: Home Assistant entities, one per page, turn to adjust and press to act. Needs the Home Assistant URL, token and entities below.",
+   "restart_required": false
+  },
+  {
+   "name": "ha_url",
+   "type": "string",
+   "default": "",
+   "maxLength": 127,
+   "title": "Home Assistant URL",
+   "description": "The address you open Home Assistant with, for example http://homeassistant.local:8123. https:// works with a certificate from a public authority. Applies after a restart.",
+   "restart_required": true
+  },
+  {
+   "name": "ha_token",
+   "type": "string",
+   "default": "",
+   "maxLength": 255,
+   "secret": true,
+   "title": "Home Assistant access token",
+   "description": "A long-lived access token: in Home Assistant open your profile, Security, Long-lived access tokens, Create token. The knob can do whatever this user can. Applies after a restart.",
+   "restart_required": true
+  },
+  {
+   "name": "ha_entities",
+   "type": "string",
+   "default": "",
+   "maxLength": 511,
+   "title": "Home Assistant entities",
+   "description": "Up to 8 entity ids, comma separated, one HOME page each in this order, for example light.saloon, climate.heater, lock.companionway. Lights, switches, fans, covers, climate, media players, numbers, scenes, scripts, buttons, locks and sensors. Applies after a restart.",
+   "restart_required": true
+  },
+  {
+   "name": "ha_names",
+   "type": "string",
+   "default": "",
+   "maxLength": 255,
+   "title": "HOME page names",
+   "description": "Optional names for the pages, comma separated in the same order. Empty or left out: the entity's name in Home Assistant. Applies after a restart.",
+   "restart_required": true
+  },
+  {
    "name": "motor_id",
    "type": "string",
    "default": "main",

@@ -57,12 +57,12 @@ Motor).
 
 ### The mode ring
 A double press opens it. Turn to a mode, press to switch. Another double press closes it. Clockwise the order is `MOTOR`, `AUTO`
-(at 12 o'clock), `ANCHOR`, `LIGHTS`, `MUSIC`, `GAUGE`, `USB`, `SETUP`. A mode that is switched off is left out and the others keep their
+(at 12 o'clock), `ANCHOR`, `LIGHTS`, `MUSIC`, `GAUGE`, `HOME`, `USB`, `SETUP`. A mode that is switched off is left out and the others keep their
 order. `USB` only shows while a computer is connected, and `SETUP` is hidden during an alarm.
 
 **Choosing the modes.** Open the settings on the knob and choose *MODES*: one pill per mode. A filled pill is on the ring. Turn to
 a pill and press to switch it, press twice to go back. One mode always stays on. The same switches are on the settings page
-(*AUTOPILOT mode*, *LIGHTS mode* and so on). `MOTOR` is off on a new knob. **(not verified)**
+(*AUTOPILOT mode*, *LIGHTS mode* and so on). `MOTOR` and `HOME` are off on a new knob. **(not verified)**
 
 | <img src="img/manual/ring.png" width="170" alt="The mode ring"> | <img src="img/manual/set-modes.png" width="170" alt="The *MODES* page"> |
 |:---:|:---:|
@@ -201,6 +201,26 @@ its zone. They stay dark at night.
 | <img src="img/manual/gauge-depth.png" width="170" alt="Depth in a warning zone"> | <img src="img/manual/gauge-depth-alarm.png" width="170" alt="Depth in an alarm zone"> | <img src="img/manual/gauge-wind.png" width="170" alt="Wind in a warning zone"> | <img src="img/manual/gauge-battery.png" width="170" alt="A battery, normal"> |
 |:---:|:---:|:---:|:---:|
 | Depth, warning zone | Depth, alarm zone | Wind, warning zone | Battery, normal |
+
+### Home Assistant
+**(not verified on the hardware yet)** Up to eight Home Assistant entities, one per page: lights, switches, fans, blinds,
+heating, a media player, numbers, scenes and scripts, locks and sensors. The knob talks to Home Assistant directly over Wi-Fi,
+no SignalK server needed.
+
+**Setting it up.** In Home Assistant open your profile, *Security*, and create a *long-lived access token*. On the knob's
+settings page fill in *Home Assistant URL* (for example `http://homeassistant.local:8123`), the token in *Home Assistant access
+token*, and *Home Assistant entities*: entity ids separated by commas, for example `light.saloon, cover.hatch_blind,
+climate.heater`. *HOME page names* can give them short names in the same order. Switch on *HOME mode* and restart the knob.
+
+**Using it.** Turn to change the value of the page: brightness, fan speed, the blind's position, the target temperature, the
+volume. The knob sends it once you stop turning; it stays amber until Home Assistant shows it. Press to switch the page on or
+off, play or pause, or run a scene. A lock asks you to turn right to confirm. On a page with a value, a long press makes the
+turn change the page instead (the dots turn amber); press long again, or wait 5 s, to go back. On a page without a value the
+turn always changes the page.
+
+`NO LINK` means the knob cannot reach Home Assistant, `TOKEN REFUSED` that the token is wrong or was deleted. A page shows
+`UNAVAILABLE` when Home Assistant has lost the device. `FAILED` means Home Assistant refused the last change. Allow control
+does not apply here: the token's own rights in Home Assistant do.
 
 ### USB-HID
 Listed in the mode ring only while a computer has recognised the knob over USB. The knob shows up as a USB input device only

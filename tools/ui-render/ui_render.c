@@ -5,6 +5,7 @@
 #include "knob_demo.h"
 #include "knob_motor.h"
 #include "knob_gauge.h"
+#include "knob_home.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +41,7 @@ static bool live, control_off, link_down, heading_stale;
 static marine_system_screen_t sys = MARINE_SCREEN_OPERATIONAL;
 static uint16_t seq;
 static knob_gauge_src_t gs[KNOB_GAUGE_MAX];
+static knob_home_ent_t hs[KNOB_HOME_DEMO_COUNT];   /* HOME (#19): the demo entities */
 static double gv[KNOB_GAUGE_MAX] = { NAN, NAN, NAN, NAN };   /* a fixed gauge value (SI) for a picture, NAN: the demo's */
 
 static uint8_t gear(void) { return mo.set_pct > 0 ? KNOB_GEAR_FORWARD : mo.set_pct < 0 ? KNOB_GEAR_REVERSE : KNOB_GEAR_NEUTRAL; }
@@ -77,6 +79,14 @@ static void act(const marine_ui_action_t *a, void *c)
     case MARINE_ACT_MOTOR_LONG: knob_motor_long_press(&mo, &in); break;
     case MARINE_ACT_MOTOR_ACK: knob_motor_double_press(&mo, &in); break;
     case MARINE_ACT_ALARM_ACK: ack = true; break;
+    case MARINE_ACT_HOME_SET:
+    case MARINE_ACT_HOME_PRESS: {
+        knob_home_call_t c;
+        knob_home_ent_t *e = &hs[a->meta];
+        bool ok = a->action == MARINE_ACT_HOME_SET ? knob_home_call_set(e, a->value / 100.0, &c) : knob_home_call_press(e, &c);
+        if (ok) knob_home_demo_call(e, &c);
+        break;
+    }
     default: break;
     }
     if (rep) { s.action_result = MARINE_RESULT_OK; s.action_result_seq = ++seq; }
@@ -149,6 +159,10 @@ static void apply(void)
         if (!isnan(gv[i])) knob_gauge_value(&gs[i], gv[i], now);
         knob_gauge_view(&gs[i], knob_gauge_demo_path(i), "", now, &s.gauges[i]);
     }
+    s.home_mode = true;
+    s.home_count = KNOB_HOME_DEMO_COUNT;
+    s.home_link = MARINE_HOME_ONLINE;
+    for (int i = 0; i < KNOB_HOME_DEMO_COUNT; i++) knob_home_view(&hs[i], "", "\xC2\xB0" "C", &s.home[i]);
     s.usb_host_enumerated = true;
     s.hid_profile = hid;
     int16_t *v = s.setting;
@@ -277,6 +291,16 @@ static void manual(void)
     gv[0] = 1.6; turn(1); run(600); shot("gauge-depth-alarm");
     gv[0] = gv[1] = gv[2] = gv[3] = NAN;
 
+    ringto(MARINE_MODE_HOME); run(800); both("home-light");
+    turn(-3); run(200); shot("home-light-pending"); run(1500);
+    turn(1); run(600); shot("home-fan");
+    turn(1); run(600); shot("home-cover");
+    turn(1); run(600); both("home-climate");
+    lng(); run(400); turn(1); run(600); shot("home-media");
+    turn(1); run(600); shot("home-number");
+    turn(1); run(600); shot("home-scene");
+    turn(1); run(600); shot("home-lock"); press(); run(400); shot("home-lock-confirm"); press(); run(600);
+
     ringto(MARINE_MODE_MOTOR); shot("motor-disarmed");
     lng(); run(400); shot("motor-confirm"); turn(1); run(1500); turn(24); run(2000); shot("motor-ahead");
     for (int i = 0; i < 60 && !mo.limit_warning; i++) turn(1);
@@ -307,6 +331,7 @@ static void manual(void)
 int main(int argc, char **argv)
 {
     static uint8_t buf[240 * 240 * 2] __attribute__((aligned(8)));
+    for (int i = 0; i < KNOB_HOME_DEMO_COUNT; i++) knob_home_demo(&hs[i], i);
     lv_init();
     lv_tick_set_cb(tick);
     lv_display_t *d = lv_display_create(240, 240);
