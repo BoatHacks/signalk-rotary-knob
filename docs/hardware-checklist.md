@@ -190,6 +190,7 @@ First in demo mode (a simulated motor), then against a test plugin, then with th
 | No SignalK server: HOME still works once Wi-Fi is up | open | | | |
 | Lowest internal RAM with the link up, after an hour | open | | | |
 | Demo mode: the eight simulated pages | open | | | |
+| SignalK off: the knob restarts, boots straight into HOME without splash or pairing, the SignalK modes are off the ring, dimmed on MODES, `SIGNALK IS OFF` on a press; `knob/status` link `off` | open | | | |
 
 ## Lights
 

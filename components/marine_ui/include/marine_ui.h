@@ -318,6 +318,7 @@ typedef struct {
     knob_gauge_view_t gauges[KNOB_GAUGE_MAX];
 
     // Home Assistant (#19): one page per configured entity, from the knob's own link to Home Assistant (not SignalK).
+    bool signalk_off;              /* knob.signalk off: no SignalK client, its modes are off the ring and the MODES page */
     bool home_mode;                // the HOME slot is on the ring (knob.home_mode)
     uint8_t home_count;            // pages, 0 = no entity configured
     uint8_t home_link;             // marine_home_link_t

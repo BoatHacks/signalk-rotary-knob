@@ -359,6 +359,14 @@ States follow SPEC section 3.1. In STALE (and while connecting):
 While an update is downloaded and installed an opaque amber pill, `UPDATING FIRMWARE` (14 px), sits in the middle of every screen
 until the knob restarts, or goes away when the install fails. The controls stay usable and an alarm covers it.
 
+### SignalK off (2026-12-19)
+
+`knob.signalk` (on by default, web settings page) switched off makes a knob for HOME or USB only. The knob restarts, the
+SignalK client is stopped at boot as in demo mode and nothing is subscribed. No splash phases, pairing or `NO SERVER`: the
+mode shows as soon as the knob is up, only the setup access point keeps its screen. AUTO, LIGHTS, ANCHOR, MUSIC, MOTOR and
+GAUGE leave the ring. On the MODES page their pills are dimmed and a press says `SIGNALK IS OFF`; the SIGNALK info page says
+the same. Demo mode ignores the setting and shows every mode.
+
 ### Demo mode (#4)
 
 The whole UI runs on a simulated boat. A small `DEMO` (12 px, purple, red at night) sits at the bottom edge, below the bottom

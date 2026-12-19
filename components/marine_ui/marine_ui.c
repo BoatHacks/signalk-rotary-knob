@@ -2454,6 +2454,9 @@ static uint8_t set_modes_mask(void) {
     return m;
 }
 
+// A MODES page item that cannot be switched: the mode needs SignalK and knob.signalk is off.
+static bool set_mode_sk_off(int i) { return snap.signalk_off && knob_mode_needs_signalk(knob_modes_page[i]); }
+
 // What the list shows as the item's value.
 static void set_value_text(int item, char *out, size_t n) {
     if (item == KNOB_SET_SETUP_AP) {
@@ -2560,7 +2563,8 @@ static void settings_refresh(void) {
             }
         } else {
             snprintf(top, sizeof(top), "SIGNALK");
-            snprintf(b, sizeof(b), "%s\nLINK %s\nTOKEN %s\nCONTROL %s", snap.info_server[0] ? snap.info_server : "NO SERVER",
+            if (snap.signalk_off) snprintf(b, sizeof(b), "SIGNALK IS OFF\nSWITCHED OFF ON\nTHE SETTINGS PAGE");
+            else snprintf(b, sizeof(b), "%s\nLINK %s\nTOKEN %s\nCONTROL %s", snap.info_server[0] ? snap.info_server : "NO SERVER",
                      snap.info_link, snap.info_token, snap.info_allow_control ? "ALLOWED" : "OFF");
             for (char *q = b; *q; q++) if (*q >= 'a' && *q <= 'z') *q = (char)(*q - 32);
         }
@@ -2584,10 +2588,12 @@ static void settings_refresh(void) {
     case SET_MODES: {
         snprintf(top, sizeof(top), "MODES");
         bool refused = set_mode_refused_ms && snap.now_ms - set_mode_refused_ms < 2000;
-        snprintf(bot, sizeof(bot), "%s", refused ? "ONE MODE STAYS ON" : "PRESS SWITCH \xE2\x80\xA2 2x BACK");
+        snprintf(bot, sizeof(bot), "%s", !refused ? "PRESS SWITCH \xE2\x80\xA2 2x BACK"
+                                         : set_mode_sk_off(set_mode_focus) ? "SIGNALK IS OFF" : "ONE MODE STAYS ON");
         uint8_t mask = set_modes_mask();
         for (int i = 0; i < KNOB_MODES_PAGE_COUNT; i++) {
             bool on = mask & (1u << i), foc = i == set_mode_focus;
+            lv_obj_set_style_opa(set_mode_pill[i], set_mode_sk_off(i) ? LV_OPA_40 : LV_OPA_COVER, 0);   // needs SignalK, which is off
             lv_obj_set_style_bg_color(set_mode_pill[i], on ? c_primary() : (snap.night_palette ? lv_color_hex(0x050000) : COL_CARD), 0);
             lv_obj_set_style_bg_opa(set_mode_pill[i], on ? LV_OPA_COVER : LV_OPA_COVER, 0);
             lv_obj_set_style_border_width(set_mode_pill[i], foc ? 3 : 1, 0);
@@ -2723,7 +2729,7 @@ static void settings_on_input(marine_semantic_input_t ev, int32_t val) {
             set_mode_focus = knob_list_wrap(set_mode_focus, val, KNOB_MODES_PAGE_COUNT);
         } else if (ev == MARINE_INPUT_SINGLE_PRESS) {
             uint8_t mask = set_modes_mask();
-            if (knob_modes_toggle_ok(mask, set_mode_focus)) {
+            if (!set_mode_sk_off(set_mode_focus) && knob_modes_toggle_ok(mask, set_mode_focus)) {
                 bool on = !(mask & (1u << set_mode_focus));
                 emit_action(MARINE_MODE_SETTINGS, MARINE_ACT_SETTING_SET, KNOB_SET_MODES, (set_mode_focus << 8) | (on ? 1 : 0));
                 set_mode_refused_ms = 0;

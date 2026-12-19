@@ -47,6 +47,7 @@ typedef struct {
         char path[128];
         char name[16];       /* "" = from the path's meta or the path */
     } gauges[KNOB_CFG_MAX_GAUGES];
+    bool signalk;            /* the SignalK client runs (on by default); off for a HOME or USB only knob */
     bool home_mode;          /* the HOME mode is on the ring (#19), off by default. The link's settings: knob_cfg_home_t */
     int n_lights;            /* channels with a non-empty path, compacted to the front of lights[] */
     knob_cfg_light_t lights[KNOB_CFG_MAX_LIGHTS];

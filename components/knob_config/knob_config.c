@@ -122,6 +122,8 @@ void knob_config_load(knob_cfg_t *c)
         c->n_gauges++;
     }
     if (espos_config_get_bool(NS, "home_mode", &on) == ESP_OK) c->home_mode = on;
+    c->signalk = true;
+    if (espos_config_get_bool(NS, "signalk", &on) == ESP_OK) c->signalk = on;
     char hp[16] = "chartplotter";
     espos_config_get_str(NS, "hid_profile", hp, sizeof(hp), NULL);
     c->hid_profile = !strcmp(hp, "media") ? 1 : !strcmp(hp, "nav") ? 2 : 0;

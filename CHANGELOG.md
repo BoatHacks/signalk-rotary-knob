@@ -13,6 +13,7 @@ Gauge mode with SignalK zones, readable setup screens, updates that need less me
 ### Added
 - HOME mode: up to eight Home Assistant entities (lights, switches, fans, blinds, heating, media, scenes, locks, sensors),
   straight over Home Assistant's WebSocket API. Off by default.
+- A *SignalK* switch on the settings page: off makes a knob for HOME or USB only, with no server, pairing or SignalK modes.
 - A double press on the start and no-server screens opens the mode ring, so SETUP and demo mode work without a server.
 - GAUGE mode: up to four SignalK values as gauges, coloured by the zones set on the server. Read only.
 - `UPDATING FIRMWARE` on the screen while an update is installed.

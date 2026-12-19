@@ -143,6 +143,13 @@ static volatile uint16_t s_home_fail_seq;
 static volatile uint8_t s_home_fail_page;
 static int s_home_n;                                 /* pages: the configured entities, or the demo's */
 static bool s_home_started;
+static bool s_no_sk;                                 /* knob.signalk off: the SignalK client was stopped at boot */
+
+/* A mode that needs SignalK is off while knob.signalk is off, except in demo mode (simulated, everything shows). */
+static bool sk_allows(int mode)
+{
+    return s_cfg.signalk || s_cfg.demo || !knob_mode_needs_signalk(mode);
+}
 
 static void home_failed(int page)
 {
@@ -833,6 +840,10 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
             marine_ui_get_active_mode() == MARINE_MODE_HOME) {
             s->system_screen = MARINE_SCREEN_OPERATIONAL;
         }
+        /* No SignalK (knob.signalk off): no splash, pairing or NO SERVER. Only the setup access point is a screen of its own,
+         * the modes left (HOME, USB, settings) cover the rest. */
+        if (s_no_sk && s->system_screen != MARINE_SCREEN_WIFI_PORTAL) s->system_screen = MARINE_SCREEN_OPERATIONAL;
+        s->signalk_off = s_no_sk;
     }
 
     /* Night palette: follows environment.mode, default day until the first value. */
@@ -937,10 +948,10 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
     s->dimmer_timeout_ms = 0;
 
     /* Volume: target 0 is the master volume (event driven, never stale by age), then the zones (republished every 2 s). */
-    s->music_mode = s_cfg.music_mode;
-    s->ap_mode = s_cfg.ap_mode;
-    s->lights_mode = s_cfg.lights_mode;
-    s->anchor_mode = s_cfg.anchor_mode;
+    s->music_mode = knob_model_mode_enabled(MARINE_MODE_MUSIC);   /* the SignalK modes are off while knob.signalk is off */
+    s->ap_mode = knob_model_mode_enabled(MARINE_MODE_AUTOPILOT);
+    s->lights_mode = knob_model_mode_enabled(MARINE_MODE_DIMMER);
+    s->anchor_mode = knob_model_mode_enabled(MARINE_MODE_ANCHOR_WATCH);
     s->usb_mode = s_cfg.usb_mode;
     marine_vol_target_t *t = &s->vol_targets[0];
     memset(t, 0, sizeof(*t));
@@ -968,7 +979,7 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
     s->play_state = m.play_state;
 
     /* Gauges (#16): the demo simulates its four pages, whatever paths are set */
-    s->gauge_mode = s_cfg.gauge_mode;
+    s->gauge_mode = knob_model_mode_enabled(MARINE_MODE_GAUGE);
     s->gauge_count = (uint8_t)(s_demo ? KNOB_GAUGE_MAX : (s_cfg.n_gauges < KNOB_GAUGE_MAX ? s_cfg.n_gauges : KNOB_GAUGE_MAX));
     for (int i = 0; i < s->gauge_count; i++) {
         static knob_gauge_src_t g;   /* model task only, off its stack */
@@ -1013,7 +1024,7 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
     s->home_fail_page = s_home_fail_page;
 
     /* Motor (#8) */
-    s->motor_mode = s_cfg.motor_mode;
+    s->motor_mode = knob_model_mode_enabled(MARINE_MODE_MOTOR);
     s->motor_state = (uint8_t)mo.state;
     s->motor_set_pct = mo.set_pct;
     s->motor_limit_warning = mo.limit_warning;
@@ -1361,13 +1372,13 @@ void knob_model_set_mode(int mode)
 bool knob_model_mode_enabled(int mode)
 {
     switch (mode) {
-    case MARINE_MODE_AUTOPILOT: return s_cfg.ap_mode;
-    case MARINE_MODE_DIMMER: return s_cfg.lights_mode;
-    case MARINE_MODE_ANCHOR_WATCH: return s_cfg.anchor_mode;
+    case MARINE_MODE_AUTOPILOT: return s_cfg.ap_mode && sk_allows(mode);
+    case MARINE_MODE_DIMMER: return s_cfg.lights_mode && sk_allows(mode);
+    case MARINE_MODE_ANCHOR_WATCH: return s_cfg.anchor_mode && sk_allows(mode);
     case MARINE_MODE_USB_HID: return s_cfg.usb_mode;
-    case MARINE_MODE_MUSIC: return s_cfg.music_mode;
-    case MARINE_MODE_MOTOR: return s_cfg.motor_mode;
-    case MARINE_MODE_GAUGE: return s_cfg.gauge_mode;
+    case MARINE_MODE_MUSIC: return s_cfg.music_mode && sk_allows(mode);
+    case MARINE_MODE_MOTOR: return s_cfg.motor_mode && sk_allows(mode);
+    case MARINE_MODE_GAUGE: return s_cfg.gauge_mode && sk_allows(mode);
     case MARINE_MODE_HOME: return s_cfg.home_mode;
     default: return true;   /* settings */
     }
@@ -1386,7 +1397,8 @@ void knob_model_get_status(knob_model_status_t *out)
 {
     knob_net_status_t ns;
     knob_net_get(&ns);
-    switch (ns.phase) {
+    switch (s_no_sk ? KNOB_NET_STARTING : ns.phase) {
+    case KNOB_NET_STARTING: out->link = s_no_sk ? "off" : "connecting"; break;
     case KNOB_NET_ONLINE: out->link = s_force_down ? "down" : "online"; break;
     case KNOB_NET_PORTAL: out->link = "setup"; break;
     case KNOB_NET_PAIRING: out->link = "pairing"; break;
@@ -1410,6 +1422,8 @@ void knob_model_restore_mode(void)
         s_cfg.usb_mode = c.usb_mode; s_cfg.music_mode = c.music_mode; s_cfg.motor_mode = c.motor_mode;
         s_cfg.gauge_mode = c.gauge_mode;
         s_cfg.home_mode = c.home_mode;
+        s_cfg.signalk = c.signalk;
+        s_cfg.demo = c.demo;
         portEXIT_CRITICAL(&s_mux);
         if (!knob_model_mode_enabled(s_boot_mode)) s_boot_mode = first_enabled_mode();
     }    ESP_LOGI(TAG, "boot mode %d (stored %d, USB-HID last %d)", (int)s_boot_mode, stored, (int)knob_config_last_hid());
@@ -1691,9 +1705,10 @@ static void on_config_key(const char *key)
         }
     } else if (!strcmp(key, "anchor_radius")) {
         knob_actions_set_anchor_radius(now.anchor_radius_m);
-    } else if (!strcmp(key, "demo")) {
-        if (now.demo != s_demo) {
-            ESP_LOGW(TAG, "demo mode %s: restarting", now.demo ? "on" : "off");
+    } else if (!strcmp(key, "demo") || !strcmp(key, "signalk")) {
+        bool sk = key[0] == 's';
+        if (sk ? (!s_demo && now.signalk == s_no_sk) : now.demo != s_demo) {   /* demo ignores knob.signalk */
+            ESP_LOGW(TAG, "%s %s: restarting", key, (sk ? now.signalk : now.demo) ? "on" : "off");
             static esp_timer_handle_t t;
             const esp_timer_create_args_t a = { .callback = restart_cb, .name = "demo_rst" };
             if (!t && esp_timer_create(&a, &t) != ESP_OK) t = NULL;
@@ -1763,6 +1778,14 @@ void knob_model_subscribe(void)
         return;
     }
     if (held) knob_model_autodemo_toggle();   /* a serial p during the boot: demo mode on, restart */
+    if (!cfg.signalk) {
+        /* SignalK off: like demo mode, the client stops before Wi-Fi is up and nothing is subscribed. HOME and USB work. */
+        espos_sk_stop();
+        s_no_sk = true;
+        ESP_LOGW(TAG, "SignalK is off (knob.signalk): no server, only HOME, USB and the settings");
+        home_start();
+        return;
+    }
     subscribe_all();
     ESP_LOGI(TAG, "subscribed, %d light channel(s), autopilot '%s'", N_LIGHTS, s_cfg.autopilot_id);
     home_start();

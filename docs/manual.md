@@ -222,6 +222,10 @@ turn always changes the page.
 `UNAVAILABLE` when Home Assistant has lost the device. `FAILED` means Home Assistant refused the last change. Allow control
 does not apply here: the token's own rights in Home Assistant do.
 
+**Without a SignalK server.** For a knob that only runs HOME (or USB), switch off *SignalK* on the settings page. The knob
+restarts, stops looking for a server and opens HOME straight away. The modes that need SignalK leave the ring and are dimmed on
+the *MODES* page. Switch *SignalK* back on to get them back.
+
 ### USB-HID
 Listed in the mode ring only while a computer has recognised the knob over USB. The knob shows up as a USB input device only
 while this mode is on screen. A long press steps through the profiles, the choice is stored:

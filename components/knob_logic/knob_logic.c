@@ -145,6 +145,11 @@ static const char *const s_demo_w[] = { "OFF", "ON", "AUTO", "QUIET" };
 const int knob_modes_page[KNOB_MODES_PAGE_COUNT] = { 0, 1, 2, KNOB_MODE_MUSIC, KNOB_MODE_MOTOR, KNOB_MODE_HID, KNOB_MODE_GAUGE, KNOB_MODE_HOME };
 const char *const knob_modes_page_name[KNOB_MODES_PAGE_COUNT] = { "AUTO", "LIGHTS", "ANCHOR", "MUSIC", "MOTOR", "USB", "GAUGE", "HOME" };
 
+bool knob_mode_needs_signalk(int mode)
+{
+    return mode != KNOB_MODE_HID && mode != KNOB_MODE_SETTINGS && mode != KNOB_MODE_HOME;
+}
+
 int knob_modes_count(uint8_t mask)
 {
     int n = 0;

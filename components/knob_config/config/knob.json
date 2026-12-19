@@ -13,6 +13,14 @@
    "restart_required": false
   },
   {
+   "name": "signalk",
+   "type": "bool",
+   "default": true,
+   "title": "SignalK",
+   "description": "Off: the knob does not look for a SignalK server at all, for a knob that only runs HOME (Home Assistant) or USB. The modes that need SignalK leave the ring. The knob restarts when this changes.",
+   "restart_required": true
+  },
+  {
    "name": "demo",
    "type": "bool",
    "default": false,

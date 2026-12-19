@@ -163,6 +163,8 @@ extern const char *const knob_modes_page_name[KNOB_MODES_PAGE_COUNT];
 /* false when switching page item i would leave no mode on (the last one stays on) */
 bool knob_modes_toggle_ok(uint8_t mask, int i);
 int knob_modes_count(uint8_t mask);
+/* true for a mode that needs the SignalK server: everything but USB-HID, settings and HOME (Home Assistant) */
+bool knob_mode_needs_signalk(int mode);
 
 typedef struct {
     const char *name;           /* upper case, as shown */

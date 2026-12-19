@@ -134,7 +134,7 @@ reply.
   the last mode. It cannot engage, drop, raise or acknowledge anything, and an alarm on screen stays on top. 400 for a bad body,
   409 for `hid` without a USB host.
 - **Status:** `GET /api/v1/knob/status` gives `{"mode", "link", "allow_control", "demo", "alarm", "firmware"}`. `link` is
-  `online`, `connecting`, `setup`, `pairing` or `failed`, `alarm` is `none`, `anchor_drag` or `gps_lost`, `allow_control` is
+  `online`, `down`, `connecting`, `setup`, `pairing`, `failed` or `off` (`knob.signalk` off), `alarm` is `none`, `anchor_drag` or `gps_lost`, `allow_control` is
   what applies now (the stored setting or the serial override).
 
 ### 6.3 SignalK interfaces the knob uses
@@ -306,6 +306,9 @@ Everything else is ephemeral.
   broker and the knob would have to read the whole registry) and so was a SignalK bridge (one more plugin to keep). HOME is
   not behind allow control: it does not touch the boat, and the token's rights in Home Assistant limit it. It works without a
   SignalK server. Off by default.
+- **SignalK can be switched off** (decided 2026-12-19). `knob.signalk`, on by default, off for a knob that only runs HOME or
+  USB: the SignalK client is stopped at boot (as in demo mode), the modes that need SignalK leave the ring, the boot and pairing
+  screens are skipped. Changing it restarts the knob. Demo mode ignores it.
 
 ## 13. Open Questions
 

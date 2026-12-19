@@ -1026,6 +1026,12 @@ static void test_modes_page(void)
     TEST_ASSERT_TRUE(knob_modes_toggle_ok(0x7F, 7));      /* HOME (#19) is item 7 */
     TEST_ASSERT_FALSE(knob_modes_toggle_ok(0xFF, 8));
     TEST_ASSERT_EQUAL_INT(8, knob_modes_count(0xFF));
+    TEST_ASSERT_TRUE(knob_mode_needs_signalk(0));                   /* autopilot */
+    TEST_ASSERT_TRUE(knob_mode_needs_signalk(KNOB_MODE_GAUGE));
+    TEST_ASSERT_TRUE(knob_mode_needs_signalk(KNOB_MODE_MUSIC));
+    TEST_ASSERT_FALSE(knob_mode_needs_signalk(KNOB_MODE_HID));
+    TEST_ASSERT_FALSE(knob_mode_needs_signalk(KNOB_MODE_SETTINGS));
+    TEST_ASSERT_FALSE(knob_mode_needs_signalk(KNOB_MODE_HOME));
     TEST_ASSERT_EQUAL_INT(KNOB_MODE_HOME, knob_modes_page[7]);
     TEST_ASSERT_EQUAL_STRING("HOME", knob_modes_page_name[7]);
     TEST_ASSERT_EQUAL_INT(KNOB_MODE_HID, knob_modes_page[5]);
