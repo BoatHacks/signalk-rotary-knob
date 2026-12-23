@@ -20,7 +20,15 @@ CONFIG_WS_BUFFER_SIZE=2048
 # One socket table serves the web server and every connection the device opens
 # itself. At IDF's 10 a browser with the web UI open leaves none for the calls
 # to the Signal K server.
-CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_LWIP_MAX_SOCKETS=24
+# lwIP caps TCP connections apart from the socket table (IDF: 16). Keep it at the table's size.
+CONFIG_LWIP_MAX_ACTIVE_TCP=24
+
+# cJSON recurses once per nesting level, and its default of 1000 levels overflows a task stack before it refuses.
+CONFIG_CJSON_NESTING_LIMIT=32
+
+# The server the DHCP lease offers, then espOS's time.server0 and time.server1. lwIP holds only 1 by default.
+CONFIG_LWIP_SNTP_MAX_SERVERS=3
 
 # espos_ota marks an image valid only after it has run. Without rollback a bad
 # update is permanent and the device needs a USB flash.

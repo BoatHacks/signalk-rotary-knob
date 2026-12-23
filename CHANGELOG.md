@@ -18,7 +18,11 @@ Gauge mode with SignalK zones, readable setup screens, updates that need less me
 - GAUGE mode: up to four SignalK values as gauges, coloured by the zones set on the server. Read only.
 - `UPDATING FIRMWARE` on the screen while an update is installed.
 
+### Changed
+- espOS 0.45.1 (was 0.32.0).
+
 ### Fixed
+- The SignalK stream no longer drops when espOS ends one of its own subscriptions.
 - The autopilot shows UNKNOWN, not STANDBY, when the server reports no state: the pilot may be steering. Only standby can be
   sent then.
 - The text in the middle of JOIN WI-FI, NO SERVER and RESET was almost black on black.
