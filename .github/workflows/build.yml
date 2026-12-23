@@ -31,17 +31,3 @@ jobs:
         run: make -C test/host test UNITY_DIR="$IDF_PATH/components/unity/unity/src"
       - name: release script tests
         run: python3 -m unittest discover -s test/scripts -v
-
-  lock: # temporary, removed again before merging: the component registry's solution for dependencies.lock
-    runs-on: ubuntu-latest
-    container: espressif/idf:v6.1.1
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - shell: bash
-        run: |
-          . "$IDF_PATH/export.sh" >/dev/null
-          espsecure generate-signing-key --version 2 --scheme rsa3072 secure_boot_signing_key.pem
-          idf.py -B /tmp/lockbuild set-target esp32s3
-          echo LOCKB64; gzip -c dependencies.lock | base64; echo LOCKEND
