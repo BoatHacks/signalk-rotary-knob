@@ -499,6 +499,27 @@ static void test_adjust_steps(void)
     TEST_ASSERT_EQUAL_INT(3, knob_adjust_steps(0, 90, s, 3)); /* capped */
 }
 
+static void test_cts_base_covers_a_late_report(void)
+{
+    knob_cts_pend_t p = { 0 };
+    TEST_ASSERT_EQUAL_INT(100, knob_cts_base(&p, 100, 1000));
+    knob_cts_sent(&p, 100, 105, 1000);
+    TEST_ASSERT_EQUAL_INT(105, knob_cts_base(&p, 100, 1500));   /* not reported yet: no second +5 */
+    TEST_ASSERT_EQUAL_INT(105, knob_cts_base(&p, 105, 1500));
+    knob_cts_sent(&p, 105, 100, 1600);                          /* and back again */
+    TEST_ASSERT_EQUAL_INT(100, knob_cts_base(&p, 105, 1700));   /* the report is still on the first change */
+    TEST_ASSERT_EQUAL_INT(130, knob_cts_base(&p, 130, 1700));   /* changed on the pilot */
+    TEST_ASSERT_EQUAL_INT(105, knob_cts_base(&p, 105, 1600 + KNOB_CTS_PENDING_MS));
+}
+
+static void test_cts_base_across_north(void)
+{
+    knob_cts_pend_t p = { 0 };
+    knob_cts_sent(&p, 355, 5, 1000);
+    TEST_ASSERT_EQUAL_INT(5, knob_cts_base(&p, 0, 1100));
+    TEST_ASSERT_EQUAL_INT(350, knob_cts_base(&p, 350, 1100));
+}
+
 static void test_led_fill(void)
 {
     uint16_t o[4];
@@ -1345,6 +1366,8 @@ int main(void)
     RUN_TEST(test_pilot_lines);
     RUN_TEST(test_wind_and_xte);
     RUN_TEST(test_adjust_steps);
+    RUN_TEST(test_cts_base_covers_a_late_report);
+    RUN_TEST(test_cts_base_across_north);
     RUN_TEST(test_led_fill);
     RUN_TEST(test_motor_steps);
     RUN_TEST(test_motor_arming);

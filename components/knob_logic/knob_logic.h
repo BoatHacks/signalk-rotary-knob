@@ -108,6 +108,22 @@ int knob_pilot_lines(knob_ap_state_t current, knob_pilot_line_t *out, int max);
  * from 350 to 5 is +10 +1 +1 +1 +1 +1. Returns the count, at most max (the rest is dropped). */
 int knob_adjust_steps(int from_deg, int to_deg, int *out, int max);
 
+#define KNOB_CTS_PENDING_MS 5000 /* how long a sent course counts before the pilot's report does again */
+
+/* A course change that was sent and the pilot may not have reported yet. Changes go out as relative steps, so a second one
+ * worked out from an old report would be added twice. lo..hi are all the courses on the way, in degrees from `from`. */
+typedef struct {
+    bool active;
+    int from, to, lo, hi;
+    uint32_t ms;
+} knob_cts_pend_t;
+
+/* The course to work the next steps from: the one sent last while the report is still on the way there, else the report
+ * (it timed out, or somebody changed the course on the pilot). */
+int knob_cts_base(const knob_cts_pend_t *p, int reported, uint32_t now_ms);
+/* Steps from `base` to `to` have gone out. */
+void knob_cts_sent(knob_cts_pend_t *p, int base, int to, uint32_t now_ms);
+
 /* Apparent wind angle in degrees, negative to port: the absolute angle 0..180 and the side, 'P' or 'S' ('S' for 0 and 180). */
 int knob_wind_abs(float awa_deg, char *side);
 /* Which way to steer for a cross-track error in metres (SignalK: positive = right of the track, steer left): -1 left, +1 right,
