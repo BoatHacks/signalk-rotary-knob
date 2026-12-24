@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "espos_config.h"
 #include "knob_home.h"
+#include "knob_logic.h"
 #include "nvs.h"
 
 static const char *TAG = "knob_config";
@@ -40,6 +41,38 @@ void knob_config_load_home(knob_cfg_home_t *c)
         }
         heap_caps_free(list);
     }
+}
+
+bool knob_config_ha_token_allowed(const knob_cfg_home_t *c)
+{
+    char host[96], origin[128] = "";
+    bool tls;
+    uint16_t port;
+    if (c->token[0]) {
+        if (!knob_home_parse_url(c->url, &tls, host, sizeof(host), &port)) return true; /* nothing can be sent */
+        snprintf(origin, sizeof(origin), "%s://%s:%u", tls ? "https" : "http", host, (unsigned)port);
+    }
+    nvs_handle_t h;
+    esp_err_t e = nvs_open("knob_ha", NVS_READWRITE, &h);
+    if (e != ESP_OK) {
+        ESP_LOGW(TAG, "Home Assistant token binding not checked: %s", esp_err_to_name(e));
+        return true;
+    }
+    bool ok = true;
+    if (!c->token[0]) {
+        if (nvs_erase_all(h) == ESP_OK) nvs_commit(h);
+    } else {
+        char bound[sizeof(origin)] = "";
+        size_t len = sizeof(bound);
+        uint64_t bound_hash = 0, hash = knob_hash(c->token);
+        if (nvs_get_str(h, "origin", bound, &len) != ESP_OK || nvs_get_u64(h, "token", &bound_hash) != ESP_OK) bound[0] = '\0';
+        ok = knob_ha_token_may_go(bound, bound_hash, origin, hash);
+        if (ok && (hash != bound_hash || strcmp(bound, origin) != 0)) {
+            if (nvs_set_str(h, "origin", origin) == ESP_OK && nvs_set_u64(h, "token", hash) == ESP_OK) nvs_commit(h);
+        }
+    }
+    nvs_close(h);
+    return ok;
 }
 
 void knob_config_load(knob_cfg_t *c)

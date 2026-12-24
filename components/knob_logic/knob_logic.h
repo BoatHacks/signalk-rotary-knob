@@ -145,6 +145,12 @@ bool knob_jukebox_zone_path(const char *path, char *id, size_t id_n, char *key, 
  * override is set for this session (override -1 none, 0 off, 1 on). */
 bool knob_allow_control(bool stored, int override);
 
+/* The Home Assistant token stays with the address it was first used with, so that whoever can change the address on the
+ * settings page cannot have the knob send the token somewhere else. A different token is free to go anywhere; bound_origin ""
+ * means nothing is bound yet. */
+uint64_t knob_hash(const char *s);
+bool knob_ha_token_may_go(const char *bound_origin, uint64_t bound_hash, const char *origin, uint64_t hash);
+
 /* --- Settings screen (#5, docs/ui-design.md section 3.5) --- */
 
 /* The items, in the order of the list. */

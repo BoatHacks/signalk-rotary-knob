@@ -212,6 +212,9 @@ settings page fill in *Home Assistant URL* (for example `http://homeassistant.lo
 token*, and *Home Assistant entities*: entity ids separated by commas, for example `light.saloon, cover.hatch_blind,
 climate.heater`. *HOME page names* can give them short names in the same order. Switch on *HOME mode* and restart the knob.
 
+The knob keeps the token with the address it was first used with. If you change the URL (scheme, host or port), create a new
+token, or remove the token, restart, and enter it again. Until then the page shows `TOKEN REFUSED` and nothing is sent.
+
 **Using it.** Turn to change the value of the page: brightness, fan speed, the blind's position, the target temperature, the
 volume. The knob sends it once you stop turning; it stays amber until Home Assistant shows it. Press to switch the page on or
 off, play or pause, or run a scene. A lock asks you to turn right to confirm. On a page with a value, a long press makes the
@@ -296,7 +299,8 @@ work. Values the boat does not publish show `---`.
 
 - **Settings page.** Open `http://<knob name>.local` in a browser on the same network. The *Rotary knob* section has the autopilot id,
   the heading reference, the default anchor radius, the idle dim time, the dim level, the time until the backlight goes off, and six
-  light channels. Changes apply at once, the light channels after a restart. The page is open to anyone on the boat network. If you want a password, set an
+  light channels. Changes apply at once, the light channels after a restart. The page is open to anyone on the boat network, and they can change what
+  the knob does, *Allow control* included. To have a password, set an
   API key in the *HTTP server* section (*Generate* makes one), the page then asks for it. If the knob loses its network for 90
   seconds it opens its setup network again, which you can give a password in the *WiFi* section (*Access point password*).
 - **Allow control.** Autopilot, anchor and throttle commands only leave the knob while *Allow control* is on. It is off on a new

@@ -244,6 +244,16 @@ static void test_allow_control(void)
     TEST_ASSERT_FALSE(knob_allow_control(true, 0));   /* serial override off beats the stored on */
 }
 
+static void test_ha_token_stays_with_its_address(void)
+{
+    uint64_t a = knob_hash("token-a"), b = knob_hash("token-b");
+    TEST_ASSERT_TRUE(a != b);
+    TEST_ASSERT_TRUE(knob_ha_token_may_go("", 0, "http://ha:8123", a));
+    TEST_ASSERT_TRUE(knob_ha_token_may_go("http://ha:8123", a, "http://ha:8123", a));
+    TEST_ASSERT_FALSE(knob_ha_token_may_go("http://ha:8123", a, "http://elsewhere:8123", a));
+    TEST_ASSERT_TRUE(knob_ha_token_may_go("http://ha:8123", a, "http://elsewhere:8123", b));
+}
+
 /* ---- Settings screen ---- */
 
 static void test_list_wrap(void)
@@ -1354,6 +1364,7 @@ int main(void)
     RUN_TEST(test_mode_names);
     RUN_TEST(test_mode_request);
     RUN_TEST(test_allow_control);
+    RUN_TEST(test_ha_token_stays_with_its_address);
     RUN_TEST(test_list_wrap);
     RUN_TEST(test_setting_steps);
     RUN_TEST(test_setting_format);

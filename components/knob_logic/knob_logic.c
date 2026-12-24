@@ -139,6 +139,18 @@ bool knob_allow_control(bool stored, int override)
     return override < 0 ? stored : override != 0;
 }
 
+uint64_t knob_hash(const char *s)
+{
+    uint64_t h = 0xcbf29ce484222325ULL; /* FNV-1a */
+    for (; s && *s; s++) h = (h ^ (unsigned char)*s) * 0x100000001b3ULL;
+    return h;
+}
+
+bool knob_ha_token_may_go(const char *bound_origin, uint64_t bound_hash, const char *origin, uint64_t hash)
+{
+    return !bound_origin[0] || hash != bound_hash || !strcmp(bound_origin, origin);
+}
+
 static const int s_brightness[] = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 };
 static const int s_dim_after[] = { 0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 300, 600, 1800, 3600 };
 static const int s_dim_level[] = { 1, 2, 5, 10, 15, 20, 30, 40, 50, 60, 80, 100 };
