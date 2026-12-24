@@ -7,7 +7,7 @@ Each release starts with one summary line right under its heading, at most 127 b
 To release, set `version.txt` to the version, rename `[Unreleased]` to the version with the date, for example
 `## [0.1.0] - 2026-11-30`, and run the "Cut release" workflow (CONTRIBUTING.md).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-24
 Gauge mode with SignalK zones, readable setup screens, updates that need less memory, dimmer levels.
 
 ### Added
