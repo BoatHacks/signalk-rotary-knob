@@ -85,6 +85,11 @@ bool knob_gps_lost(bool armed, uint32_t now, uint32_t grace, bool pos_valid, uin
     return !pos_valid || now - pos_ms > lost_after || (gps_known && !gps_fix);
 }
 
+int knob_alarm_ack_keep(int active, int acked)
+{
+    return active == acked ? acked : 0;
+}
+
 bool knob_boot_show_mode(bool token_ok, bool *verified)
 {
     if (token_ok) *verified = true;

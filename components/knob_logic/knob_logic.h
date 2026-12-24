@@ -27,6 +27,10 @@ bool knob_obj_str(const char *json, const char *key, char *out, size_t n);
 /* A value is stale when its timeout is not 0 and it never arrived (updated_ms 0) or is older than the timeout. */
 bool knob_stale_by(uint32_t now_ms, uint32_t updated_ms, uint32_t timeout_ms);
 
+/* Which alarm stays acknowledged: `acked` (a marine_alarm_type_t, 0 none) while that alarm is the active one, else 0. A
+ * different or new alarm needs its own press. */
+int knob_alarm_ack_keep(int active, int acked);
+
 /* --- Steering indicator (LEDs) --- */
 
 typedef enum { KNOB_STEER_NONE = 0, KNOB_STEER_PORT, KNOB_STEER_STBD, KNOB_STEER_ON_COURSE } knob_steer_t;

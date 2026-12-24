@@ -15,6 +15,7 @@ extern "C" {
 #define KNOB_MOTOR_SETTLE_MS    500  /* clicks this soon after arming are the confirm turn's follow-through, ignored */
 #define KNOB_MOTOR_SPIN_MS      250  /* clicks closer together than this are one turn: it does not pass neutral */
 #define KNOB_MOTOR_KEEPALIVE_MS 1000 /* resend the throttle while out of neutral */
+#define KNOB_MOTOR_RETRY_MS     3000 /* how long a throttle that could not be sent is tried again */
 #define KNOB_MOTOR_STALE_MS     3000 /* gear older than this = no motor data */
 #define KNOB_MOTOR_MISMATCH_MS  3000 /* gear not matching the throttle's sign this long = fault */
 #define KNOB_MOTOR_FAST_MS      50   /* a click less than this after the last one is fast (spike 2026-11-24) */
@@ -62,6 +63,8 @@ typedef struct {
     uint32_t mismatch_ms;    /* since when the gear disagrees with the throttle, 0 = it agrees */
     bool send_due;           /* a new value is waiting to go out */
     uint32_t last_send_ms;
+    uint32_t fail_ms;        /* since when sending fail_pct has failed, 0 = it has not */
+    int8_t fail_pct;
     knob_motor_why_t why;    /* the last refusal or disarm reason */
     uint32_t why_ms;         /* when it happened */
 } knob_motor_t;
@@ -86,6 +89,10 @@ void knob_motor_turn(knob_motor_t *m, const knob_motor_in_t *in, int dir);
 /* Call often (every 50 to 100 ms). Times the confirm prompt out and disarms on control off, link loss, stale gear, a fault,
  * a gear that does not follow, or the idle timeout. */
 void knob_motor_tick(knob_motor_t *m, const knob_motor_in_t *in);
+
+/* Whether what knob_motor_take_send() handed out could be sent. A failed one is due again for KNOB_MOTOR_RETRY_MS, so a
+ * neutral is not lost to a momentary failure. After that the motor side's own timeout is what stops the motor. */
+void knob_motor_send_done(knob_motor_t *m, uint32_t now_ms, int8_t pct, bool ok);
 
 /* Whether a throttle should go out now: a change, a disarm (0) or the keepalive. Clears the flag and returns the value in
  * percent. Nothing is ever due after init, so a reboot sends nothing. */

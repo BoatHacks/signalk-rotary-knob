@@ -206,6 +206,20 @@ bool knob_motor_take_send(knob_motor_t *m, uint32_t now_ms, int8_t *pct)
     return true;
 }
 
+void knob_motor_send_done(knob_motor_t *m, uint32_t now_ms, int8_t pct, bool ok)
+{
+    if (ok) {
+        m->fail_ms = 0;
+        return;
+    }
+    if (m->fail_ms == 0 || m->fail_pct != pct) {
+        m->fail_ms = now_ms ? now_ms : 1;
+        m->fail_pct = pct;
+    }
+    if (now_ms - m->fail_ms < KNOB_MOTOR_RETRY_MS) m->send_due = true;
+    else m->fail_ms = 0;
+}
+
 static bool word_is(const char *v, const char *w)
 {
     size_t n = strlen(w);
