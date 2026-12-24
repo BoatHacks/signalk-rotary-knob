@@ -455,6 +455,9 @@ static void update_stale_overlay(void);
 static void cancel_transients(void);
 static void settings_edit_abort(void);
 
+// Armed with the throttle out of neutral (#8). A long press then means neutral, never disarm.
+static bool motor_runs(void) { return snap.motor_state == 2 && snap.motor_set_pct != 0; }
+
 static bool is_full_alarm_blocking(void) {
     if (snap.active_alarm == MARINE_ALARM_NONE) return false;
     if (snap.alarm_acknowledged && snap.alarm_ack_return_with_badge) return false;
@@ -3740,6 +3743,8 @@ static void dispatch_semantic(marine_semantic_input_t ev, int32_t val) {
     if (full_alarm) {
         if (ev == MARINE_INPUT_SINGLE_PRESS) {
             emit_action(active_mode, MARINE_ACT_ALARM_ACK, (int32_t)snap.active_alarm, 0);
+        } else if (ev == MARINE_INPUT_LONG_PRESS && motor_runs()) {
+            emit_action(MARINE_MODE_MOTOR, MARINE_ACT_MOTOR_LONG, 1, 0);   // neutral must work under an alarm too
         }
         return;
     }
@@ -4333,6 +4338,14 @@ void marine_ui_apply_snapshot(const marine_ui_snapshot_t *snapshot) {
         if (snap.control_on_seq != 0 && snap.system_screen == MARINE_SCREEN_OPERATIONAL) control_notice_show();
     }
 
+    // Acknowledged but still active: slow red LED pulse (the firmware drives the LEDs from this action).
+    // Before the new-alarm block: its fast flash has to win over this switching the slow pulse off.
+    bool ack_state = (snap.active_alarm != MARINE_ALARM_NONE) && snap.alarm_acknowledged && snap.alarm_ack_return_with_badge;
+    if (ack_state != prev_ack_state) {
+        prev_ack_state = ack_state;
+        emit_action(active_mode, MARINE_ACT_ALARM_LED_SLOW_PULSE, ack_state ? 1 : 0, 0);
+    }
+
     // Immediate backlight wake + fast LED flash when a new alarm arrives OR the alarm type changes
     // (a changed type needs a fresh acknowledge, so the screen must be awake for it).
     if (snap.active_alarm != MARINE_ALARM_NONE && snap.active_alarm != prev_alarm_state) {
@@ -4348,13 +4361,6 @@ void marine_ui_apply_snapshot(const marine_ui_snapshot_t *snapshot) {
     }
     prev_alarm_state = snap.active_alarm;
 
-    // Acknowledged but still active: slow red LED pulse (the firmware drives the LEDs from this action)
-    bool ack_state = (snap.active_alarm != MARINE_ALARM_NONE) && snap.alarm_acknowledged && snap.alarm_ack_return_with_badge;
-    if (ack_state != prev_ack_state) {
-        prev_ack_state = ack_state;
-        emit_action(active_mode, MARINE_ACT_ALARM_LED_SLOW_PULSE, ack_state ? 1 : 0, 0);
-    }
-
     // 1. Alarm Takeover vs. Persistent Acknowledged Indicator
     if (is_full_alarm_blocking()) {
         lv_obj_remove_flag(ovl_alarm, LV_OBJ_FLAG_HIDDEN);
@@ -4368,7 +4374,8 @@ void marine_ui_apply_snapshot(const marine_ui_snapshot_t *snapshot) {
         anc_set_line(alm_lbl_title, is_drag ? "DRAG ALARM" : "GPS LOST", c_red());
         anc_set_line(alm_icon, is_drag ? LV_SYMBOL_WARNING : LV_SYMBOL_GPS, c_red());
         anc_set_line(alm_lbl_dist, dist_b, c_text());
-        anc_set_line(alm_lbl_ack, snap.alarm_acknowledged ? "ACKNOWLEDGED" : "PRESS TO ACK", snap.alarm_acknowledged ? c_amber() : c_muted());
+        if (motor_runs()) anc_set_line(alm_lbl_ack, "HOLD: NEUTRAL", c_amber());
+        else anc_set_line(alm_lbl_ack, snap.alarm_acknowledged ? "ACKNOWLEDGED" : "PRESS TO ACK", snap.alarm_acknowledged ? c_amber() : c_muted());
         alarm_pulse(true);
         update_stale_overlay();   // hides the stale overlay behind the full-screen alarm
         return;

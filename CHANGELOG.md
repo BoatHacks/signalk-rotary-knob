@@ -22,6 +22,10 @@ Gauge mode with SignalK zones, readable setup screens, updates that need less me
 - espOS 0.45.1 (was 0.32.0).
 
 ### Fixed
+- Acknowledging one alarm no longer acknowledges a different one that follows it.
+- A long press sets the motor to neutral while an alarm covers the screen.
+- A throttle that could not be sent is tried again for 3 seconds.
+- Alarm acknowledge reaches the server with a long notification list too.
 - The SignalK stream no longer drops when espOS ends one of its own subscriptions.
 - The autopilot shows UNKNOWN, not STANDBY, when the server reports no state: the pilot may be steering. Only standby can be
   sent then.

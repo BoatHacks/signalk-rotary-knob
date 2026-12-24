@@ -279,7 +279,7 @@ static void apply_power(void)
 static marine_ui_mode_t first_enabled_mode(void);   /* MODES page: below */
 static void hook_action_result(uint8_t code);
 static volatile int s_alarm_inject;     /* 0 none, else marine_alarm_type_t */
-static volatile bool s_ack_latch;
+static volatile int s_acked;            /* marine_alarm_type_t the user acknowledged, 0 none */
 
 static volatile int s_phase;
 static volatile uint32_t s_loop_ms, s_apply_done_ms;
@@ -618,10 +618,15 @@ static void motor_tick_send(uint32_t now)
     char val[12];
     snprintf(val, sizeof(val), "%.2f", pct / 100.0);
     esp_err_t e = espos_sk_put(s_mp_thr, val, motor_put_cb, NULL);
+    portENTER_CRITICAL(&s_mux);
+    knob_motor_send_done(&s_motor, now, pct, e == ESP_OK);
+    portEXIT_CRITICAL(&s_mux);
     static int8_t last_logged = 127;
-    if (e != ESP_OK || pct != last_logged) {   /* the keepalive repeats quietly */
+    static esp_err_t last_err = ESP_OK;
+    if (e != last_err || pct != last_logged) {   /* keepalives and retries repeat quietly */
         ESP_LOGI(TAG, "throttle %s -> %s (%s)", s_mp_thr, val, esp_err_to_name(e));
         last_logged = pct;
+        last_err = e;
     }
 }
 
@@ -927,10 +932,11 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
         knob_gps_lost(m.anchor_on, now, T_BOOT_GRACE, m.pos_valid, m.pos_ms, T_GPS_LOST, m.gps_known, m.gps_fix)) {
         alarm = MARINE_ALARM_GPS_LOST;
     }
-    if (alarm == MARINE_ALARM_NONE) s_ack_latch = false;
+    int acked = s_acked, keep = knob_alarm_ack_keep((int)alarm, acked);
+    if (keep != acked) s_acked = keep;
     s->active_alarm = alarm;
     s_last_alarm = (int)alarm;
-    s->alarm_acknowledged = alarm != MARINE_ALARM_NONE && s_ack_latch;
+    s->alarm_acknowledged = alarm != MARINE_ALARM_NONE && keep == (int)alarm;
     s->action_result = s_action_result;
     s->action_result_seq = s_action_result_seq;
 
@@ -1201,7 +1207,6 @@ static void hook_set_autopilot(bool engaged, bool has_target, double target_rad,
     portEXIT_CRITICAL(&s_mux);
 }
 
-static void hook_ack_latch(void) { s_ack_latch = true; }
 static bool hook_alarm_injected(void) { return s_alarm_inject != 0; }
 
 static void hook_action_result(uint8_t code)
@@ -1221,7 +1226,6 @@ static void hook_autopilot_id(char *out, size_t n)
 static const knob_actions_hooks_t s_hooks = {
     .get_view = hook_get_view,
     .set_autopilot = hook_set_autopilot,
-    .ack_latch = hook_ack_latch,
     .alarm_injected = hook_alarm_injected,
     .action_result = hook_action_result,
     .autopilot_id = hook_autopilot_id,
@@ -1348,7 +1352,7 @@ void knob_model_action_cb(const marine_ui_action_t *act, void *ctx)
     case MARINE_ACT_MOTOR_ACK: motor_event(act->action, 0); return;
     case MARINE_ACT_HOME_SET:
     case MARINE_ACT_HOME_PRESS: home_action(act); return;   /* Home Assistant, or the simulation in demo mode */
-    case MARINE_ACT_ALARM_ACK: s_ack_latch = true; break; /* and the server call below */
+    case MARINE_ACT_ALARM_ACK: s_acked = (int)act->value; break; /* and the server call below */
     default: break;
     }
     if (ad_active() && (act->action == MARINE_ACT_HID_TURN || act->action == MARINE_ACT_HID_PRESS)) return; /* no USB in the automatic demo */
@@ -1489,7 +1493,7 @@ static void ad_event(void *c, int id)
         snprintf(s_m.track, sizeof(s_m.track), "Robotti humppa");
         snprintf(s_m.artist, sizeof(s_m.artist), "El\xC3\xA4kel\xC3\xA4iset");
         s_demo_pos_ms = 53000;
-        s_ack_latch = false;
+        s_acked = 0;
         portEXIT_CRITICAL(&s_mux);
         s_ad_hid = HID_PROFILE_NAV_KEYS;
         s_ad_shown_off = false;
@@ -1573,8 +1577,8 @@ void knob_model_autodemo_toggle(void)
 void knob_model_command(char c)
 {
     switch (c) {
-    case 'a': s_alarm_inject = MARINE_ALARM_ANCHOR_DRAG; s_ack_latch = false; break;
-    case 'g': s_alarm_inject = MARINE_ALARM_GPS_LOST; s_ack_latch = false; break;
+    case 'a': s_alarm_inject = MARINE_ALARM_ANCHOR_DRAG; s_acked = 0; break;
+    case 'g': s_alarm_inject = MARINE_ALARM_GPS_LOST; s_acked = 0; break;
     case 'c': s_alarm_inject = 0; break;
     case 'x': s_force_down = !s_force_down; break;
     case 's': s_heading_frozen = !s_heading_frozen; break;

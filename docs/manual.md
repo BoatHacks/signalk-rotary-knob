@@ -245,6 +245,9 @@ An anchor drag or GPS-lost alarm takes over the screen: the backlight goes to fu
 happened. A press acknowledges it. The knob then returns to the mode you were in and keeps a slow red pulse and a red ring until the server
 clears the alarm. The knob never decides an alarm itself, the server does.
 
+An acknowledge counts for that alarm only: a drag alarm after an acknowledged GPS-lost alarm takes over the screen again.
+While the motor runs (MOTOR mode), a long press on the alarm screen still sets it to neutral.
+
 The GPS-lost alarm is raised while the anchor is armed and the position stops updating for 30 seconds or the fix is lost.
 
 | <img src="img/manual/alarm-drag.png" width="170" alt="Drag alarm"> | <img src="img/manual/alarm-gps.png" width="170" alt="GPS lost"> | <img src="img/manual/alarm-acknowledged.png" width="170" alt="Acknowledged, until the server clears it"> |

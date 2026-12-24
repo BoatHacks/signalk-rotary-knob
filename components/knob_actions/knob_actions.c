@@ -264,9 +264,9 @@ static void anchor_action(const marine_ui_action_t *a)
 /* Acknowledge the anchor alarm through the server's Notifications API. The id comes from the notification list. */
 static void alarm_ack(void)
 {
-    s_hooks->ack_latch(); /* the screen reacts at once */
+    /* The screen has already reacted: the model notes the acknowledge when the press happens. */
     if (!online() || s_hooks->alarm_injected()) return; /* an injected bench alarm has no notification behind it */
-    espos_sk_http_opts_t o = { .timeout_ms = 4000, .max_body = 8192 };
+    espos_sk_http_opts_t o = { .timeout_ms = 4000, .max_body = 64 * 1024 }; /* the whole list: every notification the server holds */
     espos_sk_http_resp_t r = { 0 };
     char id[64] = "";
     if (espos_sk_http_get("/signalk/v2/api/notifications", &o, &r) == ESP_OK && r.status == 200 && r.body) {
@@ -280,6 +280,7 @@ static void alarm_ack(void)
         }
         cJSON_Delete(j);
     }
+    if (r.truncated) ESP_LOGW(TAG, "alarm ack: the notification list is over 64 KB");
     espos_sk_http_resp_free(&r);
     if (!id[0]) { ESP_LOGW(TAG, "alarm ack: no anchor notification id found"); return; }
     char path[128];

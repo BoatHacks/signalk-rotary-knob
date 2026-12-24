@@ -123,6 +123,10 @@ bool knob_jukebox_zone_path(const char *path, char *id, size_t id_n, char *key, 
 
 /* Whether autopilot and anchor commands may leave the knob: the stored allow control setting, unless the serial bench
  * override is set for this session (override -1 none, 0 off, 1 on). */
+/* Which alarm stays acknowledged: `acked` (a marine_alarm_type_t, 0 none) while that alarm is the active one, else 0. A
+ * different or new alarm needs its own press. */
+int knob_alarm_ack_keep(int active, int acked);
+
 bool knob_allow_control(bool stored, int override);
 
 /* --- Settings screen (#5, docs/ui-design.md section 3.5) --- */

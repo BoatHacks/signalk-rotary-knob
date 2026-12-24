@@ -129,6 +129,11 @@ knob_mode_req_t knob_mode_request(const char *json, bool usb_host, int *mode)
     return KNOB_MODE_REQ_OK;
 }
 
+int knob_alarm_ack_keep(int active, int acked)
+{
+    return active == acked ? acked : 0;
+}
+
 bool knob_allow_control(bool stored, int override)
 {
     return override < 0 ? stored : override != 0;
