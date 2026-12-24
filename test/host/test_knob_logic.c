@@ -148,6 +148,14 @@ static void test_gps_lost(void)
     TEST_ASSERT_FALSE(knob_gps_lost(true, 100000, 45000, true, 99000, 30000, false, false)); /* fix state unknown */
 }
 
+static void test_alarm_ack_is_per_alarm(void)
+{
+    TEST_ASSERT_EQUAL_INT(2, knob_alarm_ack_keep(2, 2));   /* still the acknowledged alarm */
+    TEST_ASSERT_EQUAL_INT(0, knob_alarm_ack_keep(1, 2));   /* GPS lost acknowledged, then a drag alarm */
+    TEST_ASSERT_EQUAL_INT(0, knob_alarm_ack_keep(0, 2));   /* cleared */
+    TEST_ASSERT_EQUAL_INT(0, knob_alarm_ack_keep(2, 0));
+}
+
 /* ---- Boot ---- */
 
 static void test_boot_show_mode(void)
@@ -1286,14 +1294,6 @@ static void test_gauge_demo(void)
     }
 }
 
-static void test_alarm_ack_is_per_alarm(void)
-{
-    TEST_ASSERT_EQUAL_INT(2, knob_alarm_ack_keep(2, 2));   /* still the acknowledged alarm */
-    TEST_ASSERT_EQUAL_INT(0, knob_alarm_ack_keep(1, 2));   /* GPS lost acknowledged, then a drag alarm */
-    TEST_ASSERT_EQUAL_INT(0, knob_alarm_ack_keep(0, 2));   /* cleared */
-    TEST_ASSERT_EQUAL_INT(0, knob_alarm_ack_keep(2, 0));
-}
-
 static void test_motor_failed_send_is_retried_for_a_while(void)
 {
     knob_motor_t m;
@@ -1326,6 +1326,7 @@ int main(void)
     RUN_TEST(test_steer_colours_and_hysteresis);
     RUN_TEST(test_night_fade);
     RUN_TEST(test_gps_lost);
+    RUN_TEST(test_alarm_ack_is_per_alarm);
     RUN_TEST(test_boot_show_mode);
     RUN_TEST(test_boot_mode);
     RUN_TEST(test_boot_hid);
@@ -1367,7 +1368,6 @@ int main(void)
     RUN_TEST(test_gauge_names_and_format);
     RUN_TEST(test_gauge_view);
     RUN_TEST(test_gauge_demo);
-    RUN_TEST(test_alarm_ack_is_per_alarm);
     RUN_TEST(test_motor_failed_send_is_retried_for_a_while);
     return UNITY_END();
 }
