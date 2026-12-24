@@ -384,6 +384,16 @@ int knob_xte_steer(float xte_m, float on_track_m)
     return xte_m > 0 ? -1 : 1;
 }
 
+int knob_adjust_steps(int from_deg, int to_deg, int *out, int max)
+{
+    int d = ((to_deg - from_deg) % 360 + 540) % 360 - 180; /* -180..179 */
+    int n = 0, sign = d < 0 ? -1 : 1;
+    d = d < 0 ? -d : d;
+    while (d >= 10 && n < max) { out[n++] = 10 * sign; d -= 10; }
+    while (d >= 1 && n < max) { out[n++] = sign; d -= 1; }
+    return n;
+}
+
 int knob_cts_base(const knob_cts_pend_t *p, int reported, uint32_t now_ms)
 {
     if (!p->active || now_ms - p->ms >= KNOB_CTS_PENDING_MS) return reported;
@@ -403,16 +413,6 @@ void knob_cts_sent(knob_cts_pend_t *p, int base, int to, uint32_t now_ms)
     if (d > p->hi) p->hi = d;
     p->to = to;
     p->ms = now_ms;
-}
-
-int knob_adjust_steps(int from_deg, int to_deg, int *out, int max)
-{
-    int d = ((to_deg - from_deg) % 360 + 540) % 360 - 180; /* -180..179 */
-    int n = 0, sign = d < 0 ? -1 : 1;
-    d = d < 0 ? -d : d;
-    while (d >= 10 && n < max) { out[n++] = 10 * sign; d -= 10; }
-    while (d >= 1 && n < max) { out[n++] = sign; d -= 1; }
-    return n;
 }
 
 void knob_led_fill(float ratio, int n, uint16_t *out_permille)
