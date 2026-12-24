@@ -143,6 +143,7 @@ static volatile uint16_t s_home_fail_seq;
 static volatile uint8_t s_home_fail_page;
 static int s_home_n;                                 /* pages: the configured entities, or the demo's */
 static bool s_home_started;
+static bool s_home_locked;                           /* the address changed under the token: nothing is sent */
 static bool s_no_sk;                                 /* knob.signalk off: the SignalK client was stopped at boot */
 
 /* A mode that needs SignalK is off while knob.signalk is off, except in demo mode (simulated, everything shows). */
@@ -185,6 +186,11 @@ static void ha_on_result(int page, bool ok)
 static void home_start(void)
 {
     if (s_home_started || s_demo || !s_cfg.home_mode) return;
+    if (s_home_locked) {
+        ESP_LOGW(TAG, "HOME: the Home Assistant URL changed but the token did not. Enter a new token, or remove it, restart "
+                      "and enter it again");
+        return;
+    }
     if (!s_hcfg.url[0] || !s_hcfg.token[0] || s_hcfg.n == 0) {
         ESP_LOGW(TAG, "HOME: Home Assistant not set up (URL, token and entities on the settings page)");
         return;
@@ -1012,7 +1018,7 @@ static void build_snapshot(marine_ui_snapshot_t *s, uint32_t now)
     if (s_demo) {
         s->home_link = MARINE_HOME_ONLINE;
     } else if (!s_home_started) {
-        s->home_link = MARINE_HOME_NOT_SET_UP;
+        s->home_link = s_home_locked ? MARINE_HOME_TOKEN_REFUSED : MARINE_HOME_NOT_SET_UP;
     } else {
         knob_ha_status_t hs;
         knob_ha_status(&hs);
@@ -1615,6 +1621,7 @@ void knob_model_start(void)
     s_cfg.heading_true = true;
     s_cfg.anchor_radius_m = 35;
     s_cfg.ap_mode = s_cfg.lights_mode = s_cfg.anchor_mode = s_cfg.usb_mode = s_cfg.music_mode = s_cfg.gauge_mode = true;
+    s_cfg.signalk = true; /* without it the first mode shown would be USB-HID, which takes the serial port away */
     knob_motor_init(&s_motor);
     knob_ad_init(&s_ad, knob_ad_script);
     input_set_hook(autodemo_hook);
@@ -1738,6 +1745,7 @@ void knob_model_subscribe(void)
     static knob_cfg_t cfg;
     knob_config_load(&cfg);
     knob_config_load_home(&s_hcfg);
+    s_home_locked = !knob_config_ha_token_allowed(&s_hcfg);
     portENTER_CRITICAL(&s_mux);
     s_cfg = cfg;
     if (cfg.demo) {

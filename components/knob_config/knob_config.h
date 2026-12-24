@@ -65,6 +65,11 @@ typedef struct {
 /* Reads the Home Assistant settings. Reads the settings store: internal RAM stack only, like knob_config_load(). */
 void knob_config_load_home(knob_cfg_home_t *out);
 
+/* Binds the token to the address's scheme, host and port the first time they are seen together, and says whether this pair may
+ * be used: false when the address changed and the token did not. Removing the token (and restarting) drops the binding.
+ * May write flash: internal RAM stack only. */
+bool knob_config_ha_token_allowed(const knob_cfg_home_t *c);
+
 /* Reads the settings. Falls back to the descriptor defaults, so it always fills in something usable. Reads the settings store:
  * call it from a task whose stack is in internal RAM. */
 void knob_config_load(knob_cfg_t *out);

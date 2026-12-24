@@ -113,7 +113,7 @@ changed from curved 12 px on 2026-11-23 at the owner's request, section 8):
   shows `---`.
 
 Controls:
-- Turn: preview a new radius (steps of 5 m, range from the knob's config, proposed 10 to 150 m).
+- Turn: preview a new radius (steps of 5 m, range from the knob's config, 10 to 500 m).
 - Single press: apply the previewed radius. While raised it is only remembered for the next drop, while dropped it goes to the
   server.
 - Long press: open the dialog, which lists only the valid actions and always ends with **Cancel**. Raised: **Drop here**

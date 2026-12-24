@@ -1452,7 +1452,9 @@ static void anchor_on_input(marine_semantic_input_t ev, int32_t val) {
         int32_t base = anchor_preview_active ? (int32_t)anchor_preview_radius : (int32_t)snap.anchor_radius_m;
         int32_t next = base + val * 5;
         if (next < 10) next = 10;
-        if (next > 150) next = 150;
+        // as far as the settings page goes, and never below a larger circle set elsewhere
+        int32_t top = snap.anchor_radius_m > 500 ? (int32_t)snap.anchor_radius_m : 500;
+        if (next > top) next = top;
         anchor_preview_radius = (uint16_t)next;
         anchor_preview_active = true;
         anchor_refresh();

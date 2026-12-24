@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   firmware:
-    uses: signalk-espOS/espOS/.github/workflows/build-firmware.yml@v0.45.1
+    uses: signalk-espOS/espOS/.github/workflows/build-firmware.yml@3f470d7c49c5dad8d4c2e06daaafdc39eb89d35d # v0.45.1
     with:
       target: esp32s3
       name: signalk-rotary-knob-esp32s3

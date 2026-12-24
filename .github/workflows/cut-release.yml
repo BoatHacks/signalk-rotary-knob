@@ -95,7 +95,7 @@ jobs:
     needs: tag
     permissions:
       contents: write
-    uses: signalk-espOS/espOS/.github/workflows/release-firmware.yml@v0.45.1
+    uses: signalk-espOS/espOS/.github/workflows/release-firmware.yml@3f470d7c49c5dad8d4c2e06daaafdc39eb89d35d # v0.45.1
     with:
       name: signalk-rotary-knob
       builds: '[{"target": "esp32s3"}]'

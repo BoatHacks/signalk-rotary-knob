@@ -294,7 +294,7 @@
    "default": "",
    "maxLength": 127,
    "title": "Home Assistant URL",
-   "description": "The address you open Home Assistant with, for example http://homeassistant.local:8123. https:// works with a certificate from a public authority. Applies after a restart.",
+   "description": "The address you open Home Assistant with, for example http://homeassistant.local:8123. https:// works with a certificate from a public authority. The token stays with this address: after changing it, enter a new token. Applies after a restart.",
    "restart_required": true
   },
   {
