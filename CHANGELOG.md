@@ -30,6 +30,8 @@ Gauge mode with SignalK zones, readable setup screens, updates that need less me
 - A dimmer shows its real level, and one at 50 % or less is no longer shown as off.
 - Text: the motor limit line fits, settings titles are clear of the arc, SET OVER THE NETWORK fits its pill, the question before
   allowing control names the motor too.
+- STANDBY no longer waits behind other requests, and ends a course change that is still going out.
+- A second course change made before the pilot reported the first is no longer added twice.
 
 ## [0.2.0] - 2026-11-25
 First release on the stable channel, the same firmware as 0.1.2.

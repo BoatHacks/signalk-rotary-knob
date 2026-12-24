@@ -1286,6 +1286,27 @@ static void test_gauge_demo(void)
     }
 }
 
+static void test_cts_base_covers_a_late_report(void)
+{
+    knob_cts_pend_t p = { 0 };
+    TEST_ASSERT_EQUAL_INT(100, knob_cts_base(&p, 100, 1000));
+    knob_cts_sent(&p, 100, 105, 1000);
+    TEST_ASSERT_EQUAL_INT(105, knob_cts_base(&p, 100, 1500));   /* not reported yet: no second +5 */
+    TEST_ASSERT_EQUAL_INT(105, knob_cts_base(&p, 105, 1500));
+    knob_cts_sent(&p, 105, 100, 1600);                          /* and back again */
+    TEST_ASSERT_EQUAL_INT(100, knob_cts_base(&p, 105, 1700));   /* the report is still on the first change */
+    TEST_ASSERT_EQUAL_INT(130, knob_cts_base(&p, 130, 1700));   /* changed on the pilot */
+    TEST_ASSERT_EQUAL_INT(105, knob_cts_base(&p, 105, 1600 + KNOB_CTS_PENDING_MS));
+}
+
+static void test_cts_base_across_north(void)
+{
+    knob_cts_pend_t p = { 0 };
+    knob_cts_sent(&p, 355, 5, 1000);
+    TEST_ASSERT_EQUAL_INT(5, knob_cts_base(&p, 0, 1100));
+    TEST_ASSERT_EQUAL_INT(350, knob_cts_base(&p, 350, 1100));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1341,5 +1362,7 @@ int main(void)
     RUN_TEST(test_gauge_names_and_format);
     RUN_TEST(test_gauge_view);
     RUN_TEST(test_gauge_demo);
+    RUN_TEST(test_cts_base_covers_a_late_report);
+    RUN_TEST(test_cts_base_across_north);
     return UNITY_END();
 }

@@ -39,6 +39,27 @@ static volatile int s_override = -1;    /* serial bench override for this sessio
 static volatile bool s_demo;            /* demo mode: nothing goes to SignalK, knob_model applies those actions itself */
 static volatile uint16_t s_radius_pref = 35;
 
+/* STANDBY does not wait in the queue: it has its own flag, which the worker looks at first. Each STANDBY also starts a new
+ * generation, and autopilot actions from before it are dropped, so none of them can engage the pilot again. */
+static volatile bool s_standby_due;
+static marine_ui_action_t s_standby_act;
+static volatile uint32_t s_ap_gen;
+static uint32_t s_running_gen;          /* of the action being handled, worker only */
+static knob_cts_pend_t s_cts_pend;      /* worker only */
+
+typedef struct {
+    marine_ui_action_t act;
+    uint32_t gen;
+} item_t;
+
+static bool superseded(void) { return s_running_gen != s_ap_gen; }
+
+static bool is_ap_action(marine_ui_action_type_t a)
+{
+    return a == MARINE_ACT_AP_ENGAGE || a == MARINE_ACT_AP_STANDBY || a == MARINE_ACT_AP_SET_STATE || a == MARINE_ACT_AP_TACK ||
+           a == MARINE_ACT_AP_SET_CTS;
+}
+
 static uint32_t ms_now(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
 /* ------------------------------------------------------------------------------------------------------------------
@@ -173,6 +194,8 @@ static void ap_action(const marine_ui_action_t *a)
     if (!online()) { ESP_LOGW(TAG, "autopilot action ignored: not online"); return; }
     char body[64], path[112], id[32];
     s_hooks->autopilot_id(id, sizeof(id));
+    /* Anything but a course change makes what was sent before no guide to the pilot's course. */
+    if (a->action != MARINE_ACT_AP_SET_CTS) s_cts_pend.active = false;
     switch (a->action) {
     case MARINE_ACT_AP_ENGAGE:
         /* Never POST engage: the provider resumes the last engaged state, which may be wind or route. Engage is compass. */
@@ -202,17 +225,21 @@ static void ap_action(const marine_ui_action_t *a)
         s_hooks->get_view(&v);
         if (!v.ap_has_target) { ESP_LOGW(TAG, "target change: the pilot's target is not known, ignored"); break; }
         int steps[40];
-        int n = knob_adjust_steps((int)lroundf(v.ap_target_deg), (int)a->value, steps, 40);
+        int base = knob_cts_base(&s_cts_pend, (int)lroundf(v.ap_target_deg), ms_now());
+        int n = knob_adjust_steps(base, (int)a->value, steps, 40);
+        int sent = 0;
         snprintf(path, sizeof(path), AP_BASE "%s/target/adjust", id);
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n && !superseded(); i++) { /* a STANDBY ends the change here */
             snprintf(body, sizeof(body), "{\"value\":%d,\"units\":\"deg\"}", steps[i]);
             if (!rest("PUT", path, body)) break;
+            sent += steps[i];
         }
+        if (sent) knob_cts_sent(&s_cts_pend, base, ((base + sent) % 360 + 360) % 360, ms_now());
         break;
     }
     default: break;
     }
-    ap_poll(); /* show the new state without waiting for the next poll */
+    if (!s_standby_due) ap_poll(); /* show the new state without waiting for the next poll */
 }
 
 /* Tell the screen what became of an anchor action. It shows a pending screen after the press and ends it with this. */
@@ -330,10 +357,21 @@ static void worker_task(void *arg)
 {
     uint32_t last_poll = 0;
     for (;;) {
-        marine_ui_action_t a;
-        if (xQueueReceive(s_q, &a, pdMS_TO_TICKS(100)) == pdTRUE) handle_action(&a);
+        item_t it;
+        if (s_standby_due) {
+            s_standby_due = false;
+            s_running_gen = s_ap_gen;
+            handle_action(&s_standby_act);
+        } else if (xQueueReceive(s_q, &it, pdMS_TO_TICKS(100)) == pdTRUE) {
+            s_running_gen = it.gen;
+            if (is_ap_action(it.act.action) && superseded()) {
+                ESP_LOGW(TAG, "autopilot action %d dropped: STANDBY came after it", (int)it.act.action);
+            } else {
+                handle_action(&it.act);
+            }
+        }
         uint32_t now = ms_now();
-        if (!s_demo && online() && now - last_poll >= AP_POLL_MS) {
+        if (!s_standby_due && !s_demo && online() && now - last_poll >= AP_POLL_MS) {
             last_poll = now;
             ap_poll();
             knob_actions_view_t v;
@@ -355,14 +393,22 @@ void knob_actions_start(const knob_cfg_t *cfg, const knob_actions_hooks_t *hooks
 {
     s_cfg = cfg;
     s_hooks = hooks;
-    s_q = xQueueCreate(16, sizeof(marine_ui_action_t));
+    s_q = xQueueCreate(16, sizeof(item_t));
     knob_hid_start();
     xTaskCreateWithCaps(worker_task, "skwork", 8192, NULL, 3, NULL, MALLOC_CAP_SPIRAM); /* stack in PSRAM: internal RAM is the scarce resource */
 }
 
 void knob_actions_submit(const marine_ui_action_t *act)
 {
-    if (s_q) xQueueSend(s_q, act, 0); /* called under the LVGL lock, never block */
+    /* Called under the LVGL lock: never block. */
+    if (act->action == MARINE_ACT_AP_STANDBY) {
+        s_standby_act = *act;
+        s_ap_gen++;
+        s_standby_due = true; /* never dropped, whatever the queue holds */
+        return;
+    }
+    item_t it = { .act = *act, .gen = s_ap_gen };
+    if (s_q && xQueueSend(s_q, &it, 0) != pdTRUE) ESP_LOGW(TAG, "action %d dropped: the queue is full", (int)act->action);
 }
 
 static void log_control(const char *source)

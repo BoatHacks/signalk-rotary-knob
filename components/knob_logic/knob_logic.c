@@ -384,6 +384,27 @@ int knob_xte_steer(float xte_m, float on_track_m)
     return xte_m > 0 ? -1 : 1;
 }
 
+int knob_cts_base(const knob_cts_pend_t *p, int reported, uint32_t now_ms)
+{
+    if (!p->active || now_ms - p->ms >= KNOB_CTS_PENDING_MS) return reported;
+    int d = (int)lroundf(knob_course_error((float)reported, (float)p->from));
+    return d >= p->lo && d <= p->hi ? p->to : reported;
+}
+
+void knob_cts_sent(knob_cts_pend_t *p, int base, int to, uint32_t now_ms)
+{
+    if (!p->active || now_ms - p->ms >= KNOB_CTS_PENDING_MS || base != p->to) {
+        p->active = true;
+        p->from = base;
+        p->lo = p->hi = 0;
+    }
+    int d = (int)lroundf(knob_course_error((float)to, (float)p->from));
+    if (d < p->lo) p->lo = d;
+    if (d > p->hi) p->hi = d;
+    p->to = to;
+    p->ms = now_ms;
+}
+
 int knob_adjust_steps(int from_deg, int to_deg, int *out, int max)
 {
     int d = ((to_deg - from_deg) % 360 + 540) % 360 - 180; /* -180..179 */
